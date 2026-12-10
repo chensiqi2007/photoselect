@@ -14,6 +14,7 @@ import {
   Layers,
   ZoomIn,
   Video,
+  HelpCircle,
 } from "lucide-vue-next";
 import { usePhotoStore } from "../stores/photoStore";
 import { useI18n } from "../i18n";
@@ -268,6 +269,15 @@ const toggleFlagFilter = (flag: FlagStatus) => {
       >
         <ZoomIn class="w-3 h-3 text-[#8E8E93]" />
         <span>{{ store.uiScale }}%</span>
+      </button>
+
+      <!-- 新手引导按钮 -->
+      <button
+        @click="store.openOnboarding()"
+        class="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[#8E8E93] hover:text-[#64D2FF] transition-all border border-white/[0.08] cursor-pointer duration-200"
+        title="打开新手引导向导"
+      >
+        <HelpCircle class="w-3.5 h-3.5" />
       </button>
 
       <!-- 系统设置对话框触发器 -->

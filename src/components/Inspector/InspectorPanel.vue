@@ -18,10 +18,14 @@ import {
   Copy,
   AlertTriangle,
   Cpu,
+  FolderSearch,
+  ExternalLink,
+  Check,
 } from "lucide-vue-next";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useI18n } from "../../i18n";
 import type { ExifSummary } from "../../types/photo";
+import HistogramWidget from "./HistogramWidget.vue";
 
 const store = usePhotoStore();
 const { t } = useI18n();
@@ -30,6 +34,51 @@ const photo = computed(() => store.currentPhoto);
 const newTagInput = ref("");
 const isWritingXmp = ref(false);
 const xmpNotice = ref("");
+const personRenameInput = ref("");
+
+watch(
+  () => store.filter.selected_person_id,
+  (pid) => {
+    personRenameInput.value = pid ? store.personAliases[pid] || "" : "";
+  }
+);
+
+const handleSavePersonAlias = async () => {
+  const pid = store.filter.selected_person_id;
+  if (!pid) return;
+  try {
+    await store.savePersonAlias(pid, personRenameInput.value);
+    store.showToast(`已保存人物名称: ${personRenameInput.value.trim() || pid}`);
+  } catch (err) {
+    console.error("保存人物名称失败:", err);
+  }
+};
+
+const getPrimaryPath = (): string | null => {
+  const p = photo.value;
+  if (!p) return null;
+  return p.raw_image || p.std_image || p.video_file || null;
+};
+
+const handleRevealFile = async () => {
+  const p = getPrimaryPath();
+  if (!p) return;
+  try {
+    await store.revealInFileManager(p);
+  } catch (err) {
+    store.showToast(String(err));
+  }
+};
+
+const handleOpenExternal = async () => {
+  const p = getPrimaryPath();
+  if (!p) return;
+  try {
+    await store.openInExternalEditor(p);
+  } catch (err) {
+    store.showToast(String(err));
+  }
+};
 
 const handleAddTag = async () => {
   if (!newTagInput.value.trim() || !store.currentPhoto) return;
@@ -160,6 +209,9 @@ const getBadgeLabel = (photo: any): string => {
     class="w-72 flex-shrink-0 bg-[#18181A]/90 backdrop-blur-2xl border-l border-white/[0.08] flex flex-col justify-between text-xs select-none overflow-hidden transition-colors"
   >
     <div class="flex-1 overflow-y-auto p-3.5 space-y-4">
+      <!-- 模块 0: 实时 RGB / 亮度直方图与高光暗部溢出 -->
+      <HistogramWidget :photo="photo" />
+
       <!-- 模块 1: 相机核心曝光四要素矩阵 (Apple Pro Inspector) -->
       <div>
         <div class="text-[11px] font-semibold text-[#8E8E93] mb-2 flex items-center space-x-1.5 px-0.5">
@@ -261,6 +313,24 @@ const getBadgeLabel = (photo: any): string => {
         </div>
         <div v-if="photo.xmp_sidecar" class="text-emerald-400/90">
           <span class="font-bold text-white">[XMP]</span> {{ photo.xmp_sidecar }}
+        </div>
+        <div class="pt-2 mt-1.5 border-t border-white/[0.06] flex items-center gap-1.5 font-sans">
+          <button
+            @click="handleRevealFile"
+            class="flex-1 flex items-center justify-center space-x-1 px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[#E5E5EA] border border-white/[0.08] text-[10px] font-medium transition-colors cursor-pointer"
+            title="在系统资源管理器中定位并选中该文件"
+          >
+            <FolderSearch class="w-3 h-3 text-[#0A84FF]" />
+            <span>定位文件</span>
+          </button>
+          <button
+            @click="handleOpenExternal"
+            class="flex-1 flex items-center justify-center space-x-1 px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[#E5E5EA] border border-white/[0.08] text-[10px] font-medium transition-colors cursor-pointer"
+            title="使用外部修图软件或系统默认程序打开"
+          >
+            <ExternalLink class="w-3 h-3 text-[#30D158]" />
+            <span>外部修图</span>
+          </button>
         </div>
       </div>
 
@@ -455,6 +525,26 @@ const getBadgeLabel = (photo: any): string => {
               <span class="absolute -bottom-1 -right-1 px-1 min-w-[16px] h-4 rounded-full bg-[#1C1C22] border border-white/15 text-[9px] font-mono text-[#E5E5EA] flex items-center justify-center">
                 {{ person.count }}
               </span>
+            </button>
+          </div>
+          <!-- 选中人物时支持重命名 -->
+          <div
+            v-if="store.filter.selected_person_id"
+            class="flex items-center space-x-1.5 pt-1"
+          >
+            <input
+              v-model="personRenameInput"
+              @keyup.enter="handleSavePersonAlias"
+              type="text"
+              :placeholder="`重命名 ${store.filter.selected_person_id} (如: 新郎 / 张三)`"
+              class="flex-1 px-2 py-1 rounded-lg bg-black/30 border border-white/[0.08] text-[11px] text-white placeholder-[#636366] focus:outline-none focus:border-[#30D158]/60"
+            />
+            <button
+              @click="handleSavePersonAlias"
+              class="p-1.5 rounded-lg bg-[#30D158]/20 hover:bg-[#30D158]/30 text-[#30D158] border border-[#30D158]/30 cursor-pointer"
+              title="保存人物名称"
+            >
+              <Check class="w-3 h-3" />
             </button>
           </div>
         </div>

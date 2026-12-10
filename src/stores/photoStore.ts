@@ -17,6 +17,7 @@ import type {
   ComputeBackendMode,
   ComputeCapabilities,
   InferenceTelemetry,
+  TrashSummary,
 } from "../types/photo";
 import type { DetectedFace, DetectedEye } from "../types/eye";
 import { detectEyesInImage, clearEyeDetectionCache } from "../utils/eyeDetector";
@@ -75,12 +76,25 @@ export const usePhotoStore = defineStore("photo", {
     syncCompareZoom: true as boolean, // 对比模式下双图是否联动缩放和平移
     gridItemSize: (typeof localStorage !== "undefined" && parseInt(localStorage.getItem("photoselect_grid_size") || "220", 10)) || 220, // 网格卡片基准尺寸(px)
 
+    // 多选批量操作与撤销栈 / 预览旋转 / 外部联动
+    selectedIds: [] as string[],
+    lastAnchorIndex: null as number | null,
+    undoStack: [] as { label: string; items: { id: string; before: { flag: FlagStatus; rating: number; color_label: ColorLabel }; after: { flag: FlagStatus; rating: number; color_label: ColorLabel } }[] }[],
+    redoStack: [] as { label: string; items: { id: string; before: { flag: FlagStatus; rating: number; color_label: ColorLabel }; after: { flag: FlagStatus; rating: number; color_label: ColorLabel } }[] }[],
+    toastMessage: "" as string,
+    rotationMap: {} as Record<string, number>,
+    personAliases: {} as Record<string, string>,
+    externalEditorPath: null as string | null,
+
     // 交叉过滤器状态
     filter: {
       min_rating: 0,
       flags: [] as FlagStatus[],
       colors: [] as ColorLabel[],
       raw_plus_jpg_only: false,
+      search_query: "",
+      sort_by: "name",
+      sort_order: "asc",
       smart_collection: "all",
     } as FilterState,
 
@@ -88,6 +102,8 @@ export const usePhotoStore = defineStore("photo", {
     sidebarCollapsed: false as boolean,
     exportDrawerOpen: false as boolean,
     settingsModalOpen: false as boolean,
+    onboardingOpen: false as boolean,
+    onboardingStep: 0 as number,
     aiSelectionPanelOpen: false as boolean,
     aiSettings: null as AiSelectionSettings | null,
     aiSelectionBusy: false as boolean,
@@ -170,6 +186,27 @@ export const usePhotoStore = defineStore("photo", {
           }
         }
 
+        // 4.6 全局关键词搜索 (文件名 / 标签 / 机身 / 镜头 / 场景 / 人物别名)
+        const q = (state.filter.search_query || "").trim().toLowerCase();
+        if (q) {
+          const personNames = (g.person_group_ids || [])
+            .map((pid) => `${pid} ${state.personAliases[pid] || ""}`)
+            .join(" ");
+          const haystack = [
+            g.base_name,
+            ...(g.tags || []),
+            g.exif?.camera_model || "",
+            g.exif?.lens_model || "",
+            g.scene_tag || "",
+            personNames,
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(q)) {
+            return false;
+          }
+        }
+
         // 5. 智能分类视图快速筛选
         switch (state.filter.smart_collection) {
           case "picked":
@@ -187,14 +224,47 @@ export const usePhotoStore = defineStore("photo", {
         }
       });
 
+      // 多维排序 (当用户切换为非默认文件名升序或指定降序时生效)
+      const sortBy = state.filter.sort_by || "name";
+      const sortOrder = state.filter.sort_order || "asc";
+      const dir = sortOrder === "desc" ? -1 : 1;
+
+      const sorted = [...baseFiltered];
+      if (sortBy !== "name" || sortOrder !== "asc") {
+        sorted.sort((a, b) => {
+          let cmp = 0;
+          switch (sortBy) {
+            case "capture_time":
+              cmp = (a.capture_time || "").localeCompare(b.capture_time || "");
+              break;
+            case "rating":
+              cmp = (a.rating || 0) - (b.rating || 0);
+              break;
+            case "sharpness":
+              cmp = (a.sharpness_score ?? a.neural_score ?? 0) - (b.sharpness_score ?? b.neural_score ?? 0);
+              break;
+            case "file_size":
+              cmp = (a.file_size_bytes || 0) - (b.file_size_bytes || 0);
+              break;
+            default:
+              cmp = a.base_name.localeCompare(b.base_name, undefined, { numeric: true, sensitivity: "base" });
+              break;
+          }
+          if (cmp === 0) {
+            cmp = a.base_name.localeCompare(b.base_name, undefined, { numeric: true, sensitivity: "base" });
+          }
+          return cmp * dir;
+        });
+      }
+
       // 如果未开启分组折叠模式，直接平铺展示全量照片
       if (!state.isGroupFoldedMode) {
-        return baseFiltered;
+        return sorted;
       }
 
       // 分组折叠逻辑: 未展开的组仅展示其 Best Shot 最佳代表帧 (若无可退化为组内第一张)
       const groupRepPhotoIdMap = new Map<string, string>();
-      for (const photo of baseFiltered) {
+      for (const photo of sorted) {
         const gid = photo.burst_group_id || photo.subject_group_id;
         if (!gid) continue;
         if (!groupRepPhotoIdMap.has(gid)) {
@@ -205,7 +275,7 @@ export const usePhotoStore = defineStore("photo", {
         }
       }
 
-      return baseFiltered.filter((photo) => {
+      return sorted.filter((photo) => {
         const gid = photo.burst_group_id || photo.subject_group_id;
         if (!gid) return true; // 独立散片正常显示
         // 如果该组已被展开，显示组内全部成员照片
@@ -506,9 +576,15 @@ export const usePhotoStore = defineStore("photo", {
     },
 
     /// 针对特定照片实体设置星级评分 (0-5) 并持久化至本地 SQLite
-    async setRatingForPhoto(photo: PhotoGroup | null, rating: number) {
+    async setRatingForPhoto(photo: PhotoGroup | null, rating: number, recordHistory = true) {
       if (!photo) return;
+      const before = { flag: photo.flag, rating: photo.rating, color_label: photo.color_label };
       photo.rating = rating;
+      if (recordHistory) {
+        this.pushUndoEntry(`设为 ${rating} 星`, [
+          { id: photo.id, before, after: { flag: photo.flag, rating, color_label: photo.color_label } },
+        ]);
+      }
 
       const sig = `${photo.folder_path.replace(/\\/g, "/")}:${photo.base_name.toUpperCase()}`;
       try {
@@ -570,6 +646,10 @@ export const usePhotoStore = defineStore("photo", {
 
     /// 设置当前照片星级评分 (0-5)
     async setRating(rating: number) {
+      if (this.selectedIds.length > 1) {
+        await this.batchSetRating(rating);
+        return;
+      }
       const current = this.currentPhoto;
       if (!current) return;
       const currentId = current.id;
@@ -585,10 +665,17 @@ export const usePhotoStore = defineStore("photo", {
     },
 
     /// 针对特定照片实体设置旗标状态 (Pick: 1, Reject: -1, Unflag: 0) 并持久化
-    async setFlagForPhoto(photo: PhotoGroup | null, flag: FlagStatus) {
+    async setFlagForPhoto(photo: PhotoGroup | null, flag: FlagStatus, recordHistory = true) {
       if (!photo) return;
+      const before = { flag: photo.flag, rating: photo.rating, color_label: photo.color_label };
       const targetFlag: FlagStatus = photo.flag === flag ? 0 : flag;
       photo.flag = targetFlag;
+      if (recordHistory) {
+        const label = targetFlag === 1 ? "标记留用" : targetFlag === -1 ? "标记淘汰" : "取消旗标";
+        this.pushUndoEntry(label, [
+          { id: photo.id, before, after: { flag: targetFlag, rating: photo.rating, color_label: photo.color_label } },
+        ]);
+      }
 
       const sig = `${photo.folder_path.replace(/\\/g, "/")}:${photo.base_name.toUpperCase()}`;
       try {
@@ -605,6 +692,10 @@ export const usePhotoStore = defineStore("photo", {
 
     /// 设置当前照片旗标状态
     async setFlag(flag: FlagStatus) {
+      if (this.selectedIds.length > 1) {
+        await this.batchSetFlag(flag);
+        return;
+      }
       const current = this.currentPhoto;
       if (!current) return;
       const currentId = current.id;
@@ -620,10 +711,16 @@ export const usePhotoStore = defineStore("photo", {
     },
 
     /// 针对特定照片实体设置色标并持久化
-    async setColorLabelForPhoto(photo: PhotoGroup | null, color: ColorLabel) {
+    async setColorLabelForPhoto(photo: PhotoGroup | null, color: ColorLabel, recordHistory = true) {
       if (!photo) return;
+      const before = { flag: photo.flag, rating: photo.rating, color_label: photo.color_label };
       const targetColor: ColorLabel = photo.color_label === color ? "none" : color;
       photo.color_label = targetColor;
+      if (recordHistory) {
+        this.pushUndoEntry(`色标 ${targetColor}`, [
+          { id: photo.id, before, after: { flag: photo.flag, rating: photo.rating, color_label: targetColor } },
+        ]);
+      }
 
       const sig = `${photo.folder_path.replace(/\\/g, "/")}:${photo.base_name.toUpperCase()}`;
       try {
@@ -640,6 +737,10 @@ export const usePhotoStore = defineStore("photo", {
 
     /// 设置当前照片色彩标签
     async setColorLabel(color: ColorLabel) {
+      if (this.selectedIds.length > 1) {
+        await this.batchSetColorLabel(color);
+        return;
+      }
       await this.setColorLabelForPhoto(this.currentPhoto, color);
     },
 
@@ -736,6 +837,32 @@ export const usePhotoStore = defineStore("photo", {
         this.setViewportBg("#E5E5EA");
       } else if (newTheme === "dark" && this.viewportBg === "#E5E5EA") {
         this.setViewportBg("#1E1E1E");
+      }
+    },
+
+    /// 初始化新手引导（仅首次启动自动弹出）
+    initOnboarding() {
+      try {
+        if (!localStorage.getItem("photoselect_onboarding_done")) {
+          this.onboardingStep = 0;
+          this.onboardingOpen = true;
+        }
+      } catch {
+        // ignore storage errors
+      }
+    },
+
+    openOnboarding() {
+      this.onboardingStep = 0;
+      this.onboardingOpen = true;
+    },
+
+    completeOnboarding() {
+      this.onboardingOpen = false;
+      try {
+        localStorage.setItem("photoselect_onboarding_done", "1");
+      } catch {
+        // ignore storage errors
       }
     },
 
@@ -1139,6 +1266,9 @@ export const usePhotoStore = defineStore("photo", {
         this.groups = updatedPhotos;
         this.personClusters = clusters;
         this.filter.selected_person_id = null;
+        if (this.currentFolderPath) {
+          await this.loadPersonAliases(this.currentFolderPath);
+        }
         if (telemetry) {
           this.lastInferenceTelemetry = telemetry;
         }
@@ -1160,6 +1290,221 @@ export const usePhotoStore = defineStore("photo", {
       }
     },
 
+    showToast(msg: string) {
+      this.toastMessage = msg;
+      setTimeout(() => {
+        if (this.toastMessage === msg) {
+          this.toastMessage = "";
+        }
+      }, 2200);
+    },
+
+    pushUndoEntry(
+      label: string,
+      items: {
+        id: string;
+        before: { flag: FlagStatus; rating: number; color_label: ColorLabel };
+        after: { flag: FlagStatus; rating: number; color_label: ColorLabel };
+      }[]
+    ) {
+      if (items.length === 0) return;
+      this.undoStack.push({ label, items });
+      if (this.undoStack.length > 50) {
+        this.undoStack.shift();
+      }
+      this.redoStack = [];
+    },
+
+    async applySnapshotBatch(
+      items: { id: string; state: { flag: FlagStatus; rating: number; color_label: ColorLabel } }[]
+    ) {
+      const records: [string, string, string, number, FlagStatus, ColorLabel][] = [];
+      for (const entry of items) {
+        const photo = this.groups.find((g) => g.id === entry.id);
+        if (!photo) continue;
+        photo.flag = entry.state.flag;
+        photo.rating = entry.state.rating;
+        photo.color_label = entry.state.color_label;
+        const sig = `${photo.folder_path.replace(/\\/g, "/")}:${photo.base_name.toUpperCase()}`;
+        records.push([sig, photo.base_name, photo.folder_path, photo.rating, photo.flag, photo.color_label]);
+      }
+      if (records.length > 0) {
+        try {
+          await invoke("batch_update_photo_status", { records });
+        } catch (err) {
+          console.error("批量同步状态失败:", err);
+        }
+      }
+      this.ensureValidSelection();
+    },
+
+    async undo() {
+      const entry = this.undoStack.pop();
+      if (!entry) {
+        this.showToast("没有可撤销的操作");
+        return;
+      }
+      await this.applySnapshotBatch(entry.items.map((it) => ({ id: it.id, state: it.before })));
+      this.redoStack.push(entry);
+      this.showToast(`已撤销: ${entry.label}`);
+    },
+
+    async redo() {
+      const entry = this.redoStack.pop();
+      if (!entry) {
+        this.showToast("没有可重做的操作");
+        return;
+      }
+      await this.applySnapshotBatch(entry.items.map((it) => ({ id: it.id, state: it.after })));
+      this.undoStack.push(entry);
+      this.showToast(`已重做: ${entry.label}`);
+    },
+
+    selectPhotoWithModifiers(index: number, opts: { ctrlKey?: boolean; shiftKey?: boolean } = {}) {
+      const list = this.filteredGroups;
+      if (index < 0 || index >= list.length) return;
+      const target = list[index];
+      if (!target) return;
+
+      if (opts.shiftKey && this.lastAnchorIndex !== null) {
+        const start = Math.min(this.lastAnchorIndex, index);
+        const end = Math.max(this.lastAnchorIndex, index);
+        const rangeIds = list.slice(start, end + 1).map((g) => g.id);
+        this.selectedIds = rangeIds;
+        this.selectedIndex = index;
+      } else if (opts.ctrlKey) {
+        const exists = this.selectedIds.includes(target.id);
+        if (exists) {
+          this.selectedIds = this.selectedIds.filter((id) => id !== target.id);
+        } else {
+          this.selectedIds = [...this.selectedIds, target.id];
+        }
+        this.selectedIndex = index;
+        this.lastAnchorIndex = index;
+      } else {
+        this.selectedIds = [target.id];
+        this.selectedIndex = index;
+        this.lastAnchorIndex = index;
+      }
+    },
+
+    selectAllFiltered() {
+      this.selectedIds = this.filteredGroups.map((g) => g.id);
+      if (this.filteredGroups.length > 0) {
+        this.lastAnchorIndex = 0;
+        this.showToast(`已选中 ${this.selectedIds.length} 张照片`);
+      }
+    },
+
+    clearMultiSelection() {
+      const cur = this.currentPhoto;
+      this.selectedIds = cur ? [cur.id] : [];
+    },
+
+    async batchSetFlag(flag: FlagStatus) {
+      const targets = this.groups.filter((g) => this.selectedIds.includes(g.id));
+      if (targets.length === 0) return;
+      const undoItems = targets.map((p) => ({
+        id: p.id,
+        before: { flag: p.flag, rating: p.rating, color_label: p.color_label },
+        after: { flag, rating: p.rating, color_label: p.color_label },
+      }));
+      this.pushUndoEntry(`批量标记 (${targets.length} 张)`, undoItems);
+      await this.applySnapshotBatch(undoItems.map((it) => ({ id: it.id, state: it.after })));
+      this.showToast(`已批量标记 ${targets.length} 张`);
+    },
+
+    async batchSetRating(rating: number) {
+      const targets = this.groups.filter((g) => this.selectedIds.includes(g.id));
+      if (targets.length === 0) return;
+      const undoItems = targets.map((p) => ({
+        id: p.id,
+        before: { flag: p.flag, rating: p.rating, color_label: p.color_label },
+        after: { flag: p.flag, rating, color_label: p.color_label },
+      }));
+      this.pushUndoEntry(`批量评 ${rating} 星 (${targets.length} 张)`, undoItems);
+      await this.applySnapshotBatch(undoItems.map((it) => ({ id: it.id, state: it.after })));
+      this.showToast(`已批量评为 ${rating} 星 (${targets.length} 张)`);
+    },
+
+    async batchSetColorLabel(color: ColorLabel) {
+      const targets = this.groups.filter((g) => this.selectedIds.includes(g.id));
+      if (targets.length === 0) return;
+      const undoItems = targets.map((p) => ({
+        id: p.id,
+        before: { flag: p.flag, rating: p.rating, color_label: p.color_label },
+        after: { flag: p.flag, rating: p.rating, color_label: color },
+      }));
+      this.pushUndoEntry(`批量色标 (${targets.length} 张)`, undoItems);
+      await this.applySnapshotBatch(undoItems.map((it) => ({ id: it.id, state: it.after })));
+      this.showToast(`已批量设置色标 (${targets.length} 张)`);
+    },
+
+    getPhotoRotation(photoId: string | undefined): number {
+      if (!photoId) return 0;
+      return this.rotationMap[photoId] || 0;
+    },
+
+    rotateCurrentPhoto(deltaDeg: 90 | -90) {
+      const photo = this.currentPhoto;
+      if (!photo) return;
+      const cur = this.rotationMap[photo.id] || 0;
+      const next = ((cur + deltaDeg) % 360 + 360) % 360;
+      this.rotationMap = { ...this.rotationMap, [photo.id]: next };
+    },
+
+    async trashRejectedPhotos(): Promise<TrashSummary> {
+      const rejected = this.groups.filter((g) => g.flag === -1);
+      if (rejected.length === 0) {
+        return { movedPhotos: 0, movedFiles: 0, freedBytes: 0, errors: [] };
+      }
+      const summary = await invoke<TrashSummary>("move_photos_to_trash", { photos: rejected });
+      const rejectedIds = new Set(rejected.map((g) => g.id));
+      this.groups = this.groups.filter((g) => !rejectedIds.has(g.id));
+      this.selectedIds = this.selectedIds.filter((id) => !rejectedIds.has(id));
+      this.ensureValidSelection();
+      this.showToast(`已将 ${summary.movedPhotos} 组 (${summary.movedFiles} 个文件) 移入回收站`);
+      return summary;
+    },
+
+    async loadExternalEditor() {
+      try {
+        this.externalEditorPath = await invoke<string | null>("get_external_editor");
+      } catch (err) {
+        console.error("读取外部编辑器失败:", err);
+      }
+    },
+
+    async saveExternalEditor(editorPath: string | null) {
+      await invoke("set_external_editor", { editorPath });
+      this.externalEditorPath = editorPath && editorPath.trim() ? editorPath.trim() : null;
+    },
+
+    async revealInFileManager(path: string) {
+      await invoke("reveal_in_file_manager", { path });
+    },
+
+    async openInExternalEditor(path: string) {
+      await invoke("open_in_external_editor", { path });
+    },
+
+    async loadPersonAliases(folderPath: string) {
+      try {
+        this.personAliases = await invoke<Record<string, string>>("get_person_aliases", { folderPath });
+      } catch (err) {
+        console.error("读取人物别名失败:", err);
+      }
+    },
+
+    async savePersonAlias(personId: string, alias: string) {
+      if (!this.currentFolderPath) return;
+      this.personAliases = await invoke<Record<string, string>>("set_person_alias", {
+        folderPath: this.currentFolderPath,
+        personId,
+        alias,
+      });
+    },
+
     /// 核心暗房高能动作：保留组内最佳帧 (Pick: 1)，并自动将组内其余所有候选过渡帧标记为淘汰 (Reject: -1)
     async pickBestAndRejectRest(groupId: string) {
       const memberPhotos = this.groups.filter(
@@ -1169,6 +1514,13 @@ export const usePhotoStore = defineStore("photo", {
 
       const bestPhoto =
         memberPhotos.find((p) => p.is_burst_best || p.is_subject_best) || memberPhotos[0];
+
+      const undoItems = memberPhotos.map((p) => ({
+        id: p.id,
+        before: { flag: p.flag, rating: p.rating, color_label: p.color_label },
+        after: { flag: (p.id === bestPhoto.id ? 1 : -1) as FlagStatus, rating: p.rating, color_label: p.color_label },
+      }));
+      this.pushUndoEntry(`留优汰次 (${memberPhotos.length} 张)`, undoItems);
 
       const records: [string, string, string, number, FlagStatus, ColorLabel][] = [];
       for (const p of memberPhotos) {

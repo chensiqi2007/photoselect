@@ -109,6 +109,9 @@ export interface FilterState {
   video_only?: boolean;            // 仅展示视频文件
   photo_only?: boolean;            // 仅展示静态图像文件
   selected_person_id?: string | null; // 按指定人物聚类 ID 筛选
+  search_query?: string;           // 全局关键词搜索 (文件名/标签/相机/镜头/人物)
+  sort_by?: "name" | "capture_time" | "rating" | "sharpness" | "file_size";
+  sort_order?: "asc" | "desc";
   smart_collection: "all" | "picked" | "rejected" | "unflagged" | "five_star" | "videos";
 }
 
@@ -123,7 +126,16 @@ export interface ExportConfig {
   split_folders: boolean;
   generate_xmp: boolean;
   rename_pattern: string | null;
+  group_by_person?: boolean;
+  person_aliases?: Record<string, string>;
   items: PhotoGroup[];
+}
+
+export interface TrashSummary {
+  movedPhotos: number;
+  movedFiles: number;
+  freedBytes: number;
+  errors: string[];
 }
 
 export interface ExportProgress {

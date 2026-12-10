@@ -9,6 +9,7 @@ import {
   X,
   Star,
   Eye,
+  RotateCw,
 } from "lucide-vue-next";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useI18n } from "../../i18n";
@@ -57,13 +58,21 @@ uniform vec2 u_resolution;
 uniform vec2 u_imageResolution;
 uniform vec2 u_pan;
 uniform float u_scale;
+uniform float u_rotation;
 
 out vec2 v_texCoord;
 
 void main() {
-  // 根据视口大小与图片宽高比，计算居中自适应适配矩阵
+  float rad = radians(-u_rotation);
+  float c = cos(rad);
+  float s = sin(rad);
+  bool isQuarterTurn = abs(mod(u_rotation, 180.0)) > 45.0;
+
+  // 旋转 90°/270° 时自动互换图像宽高比以完整适配视口
+  float imgW = isQuarterTurn ? u_imageResolution.y : u_imageResolution.x;
+  float imgH = isQuarterTurn ? u_imageResolution.x : u_imageResolution.y;
   float aspectCanvas = u_resolution.x / u_resolution.y;
-  float aspectImage = u_imageResolution.x / u_imageResolution.y;
+  float aspectImage = imgW / imgH;
 
   vec2 baseScale = vec2(1.0);
   if (aspectCanvas > aspectImage) {
@@ -72,8 +81,9 @@ void main() {
     baseScale = vec2(1.0, aspectCanvas / aspectImage);
   }
 
-  // 计算缩放和平移变换
-  vec2 pos = a_position * baseScale * u_scale;
+  // 先在图像局部空间按比例缩放并旋转，再映射到 NDC 视口
+  vec2 rotPos = vec2(a_position.x * c - a_position.y * s, a_position.x * s + a_position.y * c);
+  vec2 pos = rotPos * baseScale * u_scale;
   vec2 panNormalized = (u_pan / u_resolution) * 2.0;
   panNormalized.y = -panNormalized.y;
   
@@ -382,6 +392,7 @@ function render() {
   );
   gl.uniform2f(gl.getUniformLocation(program, "u_pan"), panX.value * window.devicePixelRatio, panY.value * window.devicePixelRatio);
   gl.uniform1f(gl.getUniformLocation(program, "u_scale"), scale.value);
+  gl.uniform1f(gl.getUniformLocation(program, "u_rotation"), store.getPhotoRotation(store.currentPhoto?.id));
   gl.uniform1i(gl.getUniformLocation(program, "u_peakingEnabled"), store.focusPeaking ? 1 : 0);
   gl.uniform1i(gl.getUniformLocation(program, "u_clippingEnabled"), showClippingWarning.value ? 1 : 0);
 
@@ -390,6 +401,11 @@ function render() {
   gl.uniform1i(gl.getUniformLocation(program, "u_image"), 0);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
 }
+
+watch(
+  () => store.getPhotoRotation(store.currentPhoto?.id),
+  () => requestRender()
+);
 
 // Preview URL also changes when switching between the paired RAW and JPG files.
 watch(
@@ -783,6 +799,15 @@ onUnmounted(() => {
       >
         <component :is="is100Percent ? Minimize2 : Maximize2" class="w-3 h-3" />
         <span>{{ is100Percent ? t.loupe.fitScreen : t.loupe.sharpness100 }}</span>
+      </button>
+
+      <!-- 无损预览旋转 90° [R] -->
+      <button
+        @click="store.rotateCurrentPhoto(90)"
+        class="flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer text-[#AEAEB2] hover:text-white hover:bg-white/[0.08]"
+        title="顺时针旋转 90° 预览 [R] (Shift+R 逆时针，不改写原片)"
+      >
+        <RotateCw class="w-3 h-3" />
       </button>
     </div>
 

@@ -48,10 +48,14 @@ const getBadgeLabel = (photo: PhotoGroup): string => {
   return "JPG";
 };
 
-// 单击照片卡片 (支持按住 Ctrl 选择第 2 张对比图)
+// 单击照片卡片 (支持 Shift 区间连选与 Ctrl 增减多选)
 const handleCardClick = (index: number, e: MouseEvent) => {
   const isCtrl = e.ctrlKey || e.metaKey;
-  store.selectIndex(index, isCtrl);
+  if (e.shiftKey || isCtrl) {
+    store.selectPhotoWithModifiers(index, { ctrlKey: isCtrl, shiftKey: e.shiftKey });
+  } else {
+    store.selectPhotoWithModifiers(index, {});
+  }
 };
 
 const handleDoubleClick = (index: number) => {
@@ -113,9 +117,11 @@ const getGroupSummary = (photo: PhotoGroup) => {
             isStackedCollapsed(photo)
               ? 'shadow-[4px_4px_0px_#2C2C2E,8px_8px_0px_#1C1C1E] ring-1 ring-[#BF5AF2]/70'
               : '',
-            // 选定高亮逻辑 (Apple Blue)
+            // 选定高亮逻辑 (Apple Blue + 多选状态)
             index === store.selectedIndex
               ? 'border-[#0A84FF] ring-2 ring-[#0A84FF] shadow-[0_0_24px_rgba(10,132,255,0.35)] scale-[1.015] z-10'
+              : store.selectedIds.includes(photo.id)
+              ? 'border-[#64D2FF] ring-2 ring-[#64D2FF]/80 shadow-[0_0_16px_rgba(100,210,255,0.28)] z-10'
               : index === store.compareIndex
               ? 'border-[#30D158] ring-2 ring-[#30D158] shadow-[0_0_24px_rgba(48,209,88,0.35)] scale-[1.015] z-10'
               : 'border-white/[0.08] hover:border-white/[0.22] hover:-translate-y-0.5 hover:shadow-xl opacity-90 hover:opacity-100',
@@ -277,6 +283,46 @@ const getGroupSummary = (photo: PhotoGroup) => {
       >
         {{ t.grid.noPhotos }}
       </div>
+    </div>
+
+    <!-- 多选批量操作悬浮胶囊条 (当选中 >= 2 张照片时出现) -->
+    <div
+      v-if="store.selectedIds.length > 1"
+      class="mx-auto mb-2 px-4 py-1.5 rounded-full bg-[#1C1C1E]/90 backdrop-blur-2xl border border-white/[0.14] shadow-[0_12px_32px_rgba(0,0,0,0.5)] flex items-center space-x-3 text-xs z-20"
+    >
+      <span class="font-mono text-[#64D2FF] font-semibold">已选 {{ store.selectedIds.length }} 张</span>
+      <div class="h-3.5 w-[1px] bg-white/15"></div>
+      <button
+        @click="store.batchSetFlag(1)"
+        class="flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-[#30D158]/20 hover:bg-[#30D158]/30 text-[#30D158] font-medium cursor-pointer"
+      >
+        <Check class="w-3 h-3" />
+        <span>批量留用</span>
+      </button>
+      <button
+        @click="store.batchSetFlag(-1)"
+        class="flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-[#FF453A]/20 hover:bg-[#FF453A]/30 text-[#FF6961] font-medium cursor-pointer"
+      >
+        <X class="w-3 h-3" />
+        <span>批量淘汰</span>
+      </button>
+      <div class="flex items-center space-x-0.5">
+        <button
+          v-for="s in 5"
+          :key="s"
+          @click="store.batchSetRating(s)"
+          class="p-0.5 text-[#FF9F0A] hover:scale-125 transition-transform cursor-pointer"
+          :title="`批量设为 ${s} 星`"
+        >
+          <Star class="w-3.5 h-3.5 fill-current" />
+        </button>
+      </div>
+      <button
+        @click="store.clearMultiSelection()"
+        class="text-[11px] text-[#8E8E93] hover:text-white underline cursor-pointer"
+      >
+        取消多选
+      </button>
     </div>
 
     <!-- 底部网格控制与状态工具条 (36px) -->

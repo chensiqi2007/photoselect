@@ -41,6 +41,41 @@ export function useHotkeys() {
       return;
     }
 
+    // 1.05 撤销 / 重做 / 全选 / 搜索聚焦
+    if ((e.ctrlKey || e.metaKey) && key === "z") {
+      e.preventDefault();
+      if (e.shiftKey) {
+        store.redo();
+      } else {
+        store.undo();
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && key === "y") {
+      e.preventDefault();
+      store.redo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && key === "a") {
+      e.preventDefault();
+      store.selectAllFiltered();
+      return;
+    }
+    if (e.key === "/" || ((e.ctrlKey || e.metaKey) && key === "f")) {
+      e.preventDefault();
+      const input = document.getElementById("global-search-input") as HTMLInputElement | null;
+      if (input) {
+        store.sidebarCollapsed = false;
+        setTimeout(() => input.focus(), 20);
+      }
+      return;
+    }
+    if (e.key === "Escape" && store.selectedIds.length > 1) {
+      e.preventDefault();
+      store.clearMultiSelection();
+      return;
+    }
+
     // 1.1 页面及字体缩放快捷键: Ctrl/Cmd + = / +, Ctrl/Cmd + -, Ctrl/Cmd + 0
     if (e.ctrlKey || e.metaKey) {
       if (e.key === "=" || e.key === "+") {
@@ -176,7 +211,7 @@ export function useHotkeys() {
     }
 
     // 11. 智能人眼吸附放大对焦: Z
-    if (key === "z") {
+    if (key === "z" && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (store.currentFaces.length > 0) {
         const face = store.currentFaces[0];
@@ -185,6 +220,13 @@ export function useHotkeys() {
           store.lockOnEye(targetEye);
         }
       }
+      return;
+    }
+
+    // 12. 无损预览旋转: R (顺时针 90°) / Shift+R (逆时针 90°)
+    if (key === "r" && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      store.rotateCurrentPhoto(e.shiftKey ? -90 : 90);
       return;
     }
   };

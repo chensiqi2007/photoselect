@@ -15,7 +15,7 @@ use tauri::{AppHandle, State};
 use crate::db::Database;
 use crate::decoder::ImageDecoder;
 use crate::exporter::Exporter;
-use crate::models::{ExifSummary, ExportConfig, ExportProgress, ScanSummary, WorkspaceRecord};
+use crate::models::{ExifSummary, ExportConfig, ExportProgress, PhotoGroup, ScanSummary, TrashSummary, WorkspaceRecord};
 use crate::protocol::{handle_protocol_request, CUSTOM_PROTOCOL_SCHEME};
 use crate::scanner::DirectoryScanner;
 
@@ -460,6 +460,230 @@ async fn detect_similarity_and_duplicates(
     .map_err(|e| format!("去重与相似度分析任务异常: {}", e))?
 }
 
+#[cfg(target_os = "windows")]
+fn move_single_path_to_trash_platform(path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct SHFILEOPSTRUCTW {
+        hwnd: isize,
+        wFunc: u32,
+        pFrom: *const u16,
+        pTo: *const u16,
+        fFlags: u16,
+        fAnyOperationsAborted: i32,
+        hNameMappings: *mut std::ffi::c_void,
+        lpszProgressTitle: *const u16,
+    }
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHFileOperationW(lpFileOp: *mut SHFILEOPSTRUCTW) -> i32;
+    }
+
+    // 双 NULL 结尾的 UTF-16 路径字符串
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    wide.push(0);
+    wide.push(0);
+
+    const FO_DELETE: u32 = 3;
+    const FOF_SILENT: u16 = 0x0004;
+    const FOF_NOCONFIRMATION: u16 = 0x0010;
+    const FOF_ALLOWUNDO: u16 = 0x0040;
+    const FOF_NOERRORUI: u16 = 0x0400;
+
+    let mut op = SHFILEOPSTRUCTW {
+        hwnd: 0,
+        wFunc: FO_DELETE,
+        pFrom: wide.as_ptr(),
+        pTo: std::ptr::null(),
+        fFlags: FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI,
+        fAnyOperationsAborted: 0,
+        hNameMappings: std::ptr::null_mut(),
+        lpszProgressTitle: std::ptr::null(),
+    };
+
+    let res = unsafe { SHFileOperationW(&mut op) };
+    if res != 0 || op.fAnyOperationsAborted != 0 {
+        return Err(format!("移入回收站失败 (code={}): {}", res, path.display()));
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn move_single_path_to_trash_platform(path: &Path) -> Result<(), String> {
+    let status = std::process::Command::new("gio")
+        .arg("trash")
+        .arg(path)
+        .status()
+        .map_err(|e| format!("无法调用 gio trash: {}", e))?;
+    if !status.success() {
+        return Err(format!("gio trash 失败: {}", path.display()));
+    }
+    Ok(())
+}
+
+/// 安全将指定照片组（含关联 RAW / JPG / VIDEO / XMP）移入系统回收站（可恢复，绝不永久删除）
+#[tauri::command]
+async fn move_photos_to_trash(photos: Vec<PhotoGroup>) -> Result<TrashSummary, String> {
+    tokio::task::spawn_blocking(move || {
+        let mut summary = TrashSummary {
+            moved_photos: 0,
+            moved_files: 0,
+            freed_bytes: 0,
+            errors: Vec::new(),
+        };
+
+        for group in &photos {
+            let mut candidates: Vec<&PathBuf> = Vec::with_capacity(4);
+            if let Some(ref p) = group.std_image {
+                candidates.push(p);
+            }
+            if let Some(ref p) = group.raw_image {
+                candidates.push(p);
+            }
+            if let Some(ref p) = group.video_file {
+                candidates.push(p);
+            }
+            if let Some(ref p) = group.xmp_sidecar {
+                candidates.push(p);
+            }
+
+            let mut any_ok = false;
+            for path in candidates {
+                if !path.exists() {
+                    continue;
+                }
+                let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+                match move_single_path_to_trash_platform(path) {
+                    Ok(_) => {
+                        any_ok = true;
+                        summary.moved_files += 1;
+                        summary.freed_bytes += size;
+                    }
+                    Err(err) => {
+                        summary.errors.push(err);
+                    }
+                }
+            }
+            if any_ok {
+                summary.moved_photos += 1;
+            }
+        }
+
+        Ok(summary)
+    })
+    .await
+    .map_err(|e| format!("回收站清理任务异常: {}", e))?
+}
+
+/// 在系统资源管理器/文件管理器中定位并选中指定文件
+#[tauri::command]
+fn reveal_in_file_manager(path: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if !target.exists() {
+        return Err(format!("文件不存在: {}", path));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(format!("/select,{}", target.to_string_lossy()))
+            .spawn()
+            .map_err(|e| format!("无法打开资源管理器: {}", e))?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let dir = target.parent().unwrap_or(&target);
+        std::process::Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("无法打开文件管理器: {}", e))?;
+    }
+    Ok(())
+}
+
+/// 使用已配置的外部修图软件（如 Photoshop / Lightroom）或系统默认程序打开指定文件
+#[tauri::command]
+fn open_in_external_editor(path: String, state: State<'_, AppState>) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if !target.exists() {
+        return Err(format!("文件不存在: {}", path));
+    }
+    let editor = state
+        .db
+        .get_app_setting("external_editor_path")
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    if let Some(editor_bin) = editor {
+        std::process::Command::new(&editor_bin)
+            .arg(&target)
+            .spawn()
+            .map_err(|e| format!("无法启动外部修图软件 ({}): {}", editor_bin, e))?;
+    } else {
+        #[cfg(target_os = "windows")]
+        {
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", &target.to_string_lossy()])
+                .spawn()
+                .map_err(|e| format!("无法调用系统默认打开: {}", e))?;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            std::process::Command::new("xdg-open")
+                .arg(&target)
+                .spawn()
+                .map_err(|e| format!("无法调用系统默认打开: {}", e))?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_external_editor(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    state
+        .db
+        .get_app_setting("external_editor_path")
+        .map(|opt| opt.filter(|s| !s.trim().is_empty()))
+        .map_err(|e| format!("读取外部编辑器设置失败: {}", e))
+}
+
+#[tauri::command]
+fn set_external_editor(editor_path: Option<String>, state: State<'_, AppState>) -> Result<(), String> {
+    let val = editor_path.unwrap_or_default().trim().to_string();
+    state
+        .db
+        .set_app_setting("external_editor_path", &val)
+        .map_err(|e| format!("保存外部编辑器设置失败: {}", e))
+}
+
+#[tauri::command]
+fn get_person_aliases(
+    folder_path: String,
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    state
+        .db
+        .get_person_aliases(&folder_path)
+        .map_err(|e| format!("读取人物别名失败: {}", e))
+}
+
+#[tauri::command]
+fn set_person_alias(
+    folder_path: String,
+    person_id: String,
+    alias: String,
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    state
+        .db
+        .set_person_alias(&folder_path, &person_id, &alias)
+        .map_err(|e| format!("保存人物别名失败: {}", e))
+}
+
 // =========================================================================
 // Tauri 2.0 入口与生命周期构建器
 // =========================================================================
@@ -506,6 +730,13 @@ pub fn run() {
             save_ai_selection_settings,
             test_ai_connection,
             start_ai_selection,
+            move_photos_to_trash,
+            reveal_in_file_manager,
+            open_in_external_editor,
+            get_external_editor,
+            set_external_editor,
+            get_person_aliases,
+            set_person_alias,
         ])
         .run(tauri::generate_context!())
         .expect("PhotoSelect Desktop 运行时启动异常");

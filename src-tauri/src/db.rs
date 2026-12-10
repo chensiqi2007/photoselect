@@ -415,4 +415,76 @@ impl Database {
         }
         Ok(map)
     }
+
+    pub fn set_app_setting(&self, key: &str, value: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO app_settings (setting_key, setting_value) VALUES (?1, ?2) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    fn person_aliases_key(folder_path: &str) -> String {
+        let norm = folder_path.replace('\\', "/").trim_end_matches('/').to_string();
+        format!("person_aliases::{}", norm)
+    }
+
+    pub fn get_person_aliases(&self, folder_path: &str) -> Result<HashMap<String, String>> {
+        let key = Self::person_aliases_key(folder_path);
+        if let Some(raw) = self.get_app_setting(&key)? {
+            let parsed: HashMap<String, String> = serde_json::from_str(&raw).unwrap_or_default();
+            return Ok(parsed);
+        }
+        Ok(HashMap::new())
+    }
+
+    pub fn set_person_alias(
+        &self,
+        folder_path: &str,
+        person_id: &str,
+        alias: &str,
+    ) -> Result<HashMap<String, String>> {
+        let mut map = self.get_person_aliases(folder_path)?;
+        let trimmed = alias.trim();
+        if trimmed.is_empty() {
+            map.remove(person_id);
+        } else {
+            map.insert(person_id.to_string(), trimmed.to_string());
+        }
+        let key = Self::person_aliases_key(folder_path);
+        let serialized = serde_json::to_string(&map)?;
+        self.set_app_setting(&key, &serialized)?;
+        Ok(map)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_person_alias_and_external_editor_persistence() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS app_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL);",
+        )
+        .unwrap();
+        let db = Database {
+            conn: Arc::new(Mutex::new(conn)),
+            db_path: PathBuf::from(":memory:"),
+        };
+
+        db.set_app_setting("external_editor_path", "C:/Program Files/Adobe/Photoshop.exe")
+            .unwrap();
+        assert_eq!(
+            db.get_app_setting("external_editor_path").unwrap().as_deref(),
+            Some("C:/Program Files/Adobe/Photoshop.exe")
+        );
+
+        let aliases = db.set_person_alias("D:\\Photos\\Wedding\\", "person_001", "新郎").unwrap();
+        assert_eq!(aliases.get("person_001").map(String::as_str), Some("新郎"));
+        let loaded = db.get_person_aliases("D:/Photos/Wedding").unwrap();
+        assert_eq!(loaded.get("person_001").map(String::as_str), Some("新郎"));
+    }
 }

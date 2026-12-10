@@ -1,6 +1,6 @@
 [package]
 name = "photoselect-desktop"
-version = "1.2.0"
+version = "1.3.0"
 default-run = "photoselect-desktop"
 description = "极速摄影选片与管理桌面应用 - Zero-Import, Millisecond RAW+JPG Culling Platform"
 authors = ["URL Time"]

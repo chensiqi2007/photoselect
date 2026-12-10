@@ -90,6 +90,46 @@ impl Exporter {
         Ok(progress)
     }
 
+    /// 清洗文件名/文件夹名中的非法路径字符
+    fn sanitize_folder_name(raw: &str) -> String {
+        let cleaned: String = raw
+            .trim()
+            .chars()
+            .map(|c| match c {
+                '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+                c if c.is_control() => '_',
+                _ => c,
+            })
+            .collect();
+        let trimmed = cleaned.trim_matches(|c| c == '.' || c == ' ');
+        if trimmed.is_empty() {
+            "未命名人物".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    }
+
+    /// 当开启按人物分目录导出时，解析该照片应归属的人物子文件夹名
+    fn resolve_person_subfolder(item: &PhotoGroup, config: &ExportConfig) -> Option<String> {
+        if !config.group_by_person {
+            return None;
+        }
+        if item.person_group_ids.is_empty() {
+            return Some("未识别人物".to_string());
+        }
+        if item.person_group_ids.len() > 1 {
+            return Some("合照".to_string());
+        }
+        let pid = &item.person_group_ids[0];
+        let raw_name = config
+            .person_aliases
+            .get(pid)
+            .map(String::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(pid.as_str());
+        Some(Self::sanitize_folder_name(raw_name))
+    }
+
     /// 导出单组照片 (处理同名 RAW、JPG 及 XMP 联动与重命名)
     fn export_single_item(
         item: &PhotoGroup,
@@ -98,6 +138,20 @@ impl Exporter {
         raw_target_dir: &Path,
         std_target_dir: &Path,
     ) -> Result<()> {
+        let person_sub = Self::resolve_person_subfolder(item, config);
+        let (eff_raw_dir, eff_std_dir) = if let Some(ref sub) = person_sub {
+            let base = config.target_dir.join(sub);
+            let r_dir = if config.split_folders { base.join("RAW") } else { base.clone() };
+            let s_dir = if config.split_folders { base.join("JPG") } else { base };
+            fs::create_dir_all(&r_dir)?;
+            fs::create_dir_all(&s_dir)?;
+            (r_dir, s_dir)
+        } else {
+            (raw_target_dir.to_path_buf(), std_target_dir.to_path_buf())
+        };
+        let raw_target_dir = eff_raw_dir.as_path();
+        let std_target_dir = eff_std_dir.as_path();
+
         // 计算目标文件名 (支持自定义模板重命名，同时赋予 RAW、JPG、XMP 相同的 base_name)
         let target_base_name =
             Self::generate_target_base_name(item, seq_num, config.rename_pattern.as_deref());
@@ -484,5 +538,44 @@ mod tests {
         // Hierarchical keywords
         assert!(xmp.contains("<lr:hierarchicalSubject>"));
         assert!(xmp.contains("<rdf:li>动物|鸟类|红嘴相思鸟</rdf:li>"));
+    }
+
+    #[test]
+    fn test_export_group_by_person_sanitization() {
+        let mut aliases = std::collections::HashMap::new();
+        aliases.insert("person_001".to_string(), "张三/主拍:01*".to_string());
+
+        let cfg = ExportConfig {
+            target_dir: PathBuf::from("."),
+            operation: ExportOp::Copy,
+            export_strategy: ExportStrategy::StdOnly,
+            smart_fallback: true,
+            split_folders: false,
+            generate_xmp: false,
+            rename_pattern: None,
+            group_by_person: true,
+            person_aliases: aliases,
+            items: vec![],
+        };
+
+        let mut single = PhotoGroup::new("id_1".to_string(), "IMG_001".to_string(), PathBuf::from("."));
+        single.person_group_ids = vec!["person_001".to_string()];
+        assert_eq!(
+            Exporter::resolve_person_subfolder(&single, &cfg).as_deref(),
+            Some("张三_主拍_01_")
+        );
+
+        let mut group_shot = PhotoGroup::new("id_2".to_string(), "IMG_002".to_string(), PathBuf::from("."));
+        group_shot.person_group_ids = vec!["person_001".to_string(), "person_002".to_string()];
+        assert_eq!(
+            Exporter::resolve_person_subfolder(&group_shot, &cfg).as_deref(),
+            Some("合照")
+        );
+
+        let no_face = PhotoGroup::new("id_3".to_string(), "IMG_003".to_string(), PathBuf::from("."));
+        assert_eq!(
+            Exporter::resolve_person_subfolder(&no_face, &cfg).as_deref(),
+            Some("未识别人物")
+        );
     }
 }

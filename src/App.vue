@@ -25,6 +25,7 @@ import CompareView from "./components/Compare/CompareView.vue";
 import ExportDrawer from "./components/ExportDrawer/ExportDrawer.vue";
 import SettingsModal from "./components/Settings/SettingsModal.vue";
 import AISelectionPanel from "./components/AISelection/AISelectionPanel.vue";
+import OnboardingGuide from "./components/Onboarding/OnboardingGuide.vue";
 
 const store = usePhotoStore();
 const { t } = useI18n();
@@ -54,6 +55,8 @@ onMounted(async () => {
   store.initTheme();
   // 初始化系统 UI 页面与字体缩放 (100% / 125% / 150% / 200%)
   store.initUiScale();
+  // 首次启动弹出新手向导
+  store.initOnboarding();
   try {
     await store.loadComputeCapabilities();
     await store.loadAiSettings();
@@ -175,7 +178,7 @@ onUnmounted(() => {
                         : 'bg-white/[0.08] border-white/[0.1] text-[#AEAEB2]'
                     ]"
                   >
-                    v1.2.0
+                    v1.3.0
                   </span>
                 </div>
 
@@ -296,5 +299,23 @@ onUnmounted(() => {
     <!-- 7. 系统偏好设置模态框 (外观/主题/多语言) -->
     <SettingsModal v-if="store.settingsModalOpen" />
     <AISelectionPanel v-if="store.aiSelectionPanelOpen" />
+    <OnboardingGuide v-if="store.onboardingOpen" />
+
+    <!-- 全局 Apple 风格操作提示胶囊 Toast (撤销/重做/批量/回收站) -->
+    <transition
+      enter-active-class="transition duration-150 ease-out"
+      enter-from-class="opacity-0 translate-y-2"
+      enter-to-class="opacity-100 translate-y-0"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="opacity-100 translate-y-0"
+      leave-to-class="opacity-0 translate-y-2"
+    >
+      <div
+        v-if="store.toastMessage"
+        class="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-full bg-[#1C1C1E]/90 backdrop-blur-2xl border border-white/[0.14] text-xs font-medium text-[#F5F5F7] shadow-[0_12px_32px_rgba(0,0,0,0.45)] pointer-events-none"
+      >
+        {{ store.toastMessage }}
+      </div>
+    </transition>
   </div>
 </template>

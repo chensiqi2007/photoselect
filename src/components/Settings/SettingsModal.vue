@@ -14,6 +14,7 @@ import {
 import { usePhotoStore } from "../../stores/photoStore";
 import { useI18n, type Locale } from "../../i18n";
 import { onMounted, ref } from "vue";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { ComputeBackendMode } from "../../types/photo";
 
 const store = usePhotoStore();
@@ -43,6 +44,7 @@ onMounted(async () => {
     if (!store.computeCapabilities) {
       await store.loadComputeCapabilities();
     }
+    await store.loadExternalEditor();
     await store.loadAiSettings();
     aiEnabled.value = store.aiSettings?.enabled ?? false;
     aiBaseUrl.value = store.aiSettings?.baseUrl ?? aiBaseUrl.value;
@@ -107,6 +109,25 @@ const handleSelectLocale = (loc: Locale) => {
 
 const handleSelectViewportBg = (bg: string) => {
   store.setViewportBg(bg);
+};
+
+const handleBrowseExternalEditor = async () => {
+  try {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title: "选择外部修图软件可执行文件 (如 Photoshop.exe / Lightroom.exe)",
+    });
+    if (selected && typeof selected === "string") {
+      await store.saveExternalEditor(selected);
+    }
+  } catch (err) {
+    console.error("选择外部编辑器失败:", err);
+  }
+};
+
+const handleClearExternalEditor = async () => {
+  await store.saveExternalEditor(null);
 };
 </script>
 
@@ -649,6 +670,36 @@ const handleSelectViewportBg = (bg: string) => {
           </div>
           <p v-if="aiMessage" class="text-[11px] text-emerald-400 break-words">{{ aiMessage }}</p>
         </section>
+
+        <!-- 6.5 外部修图软件联动 -->
+        <div
+          class="pt-4 border-t space-y-2"
+          :class="store.theme === 'light' ? 'border-zinc-200' : 'border-zinc-800'"
+        >
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold" :class="store.theme === 'light' ? 'text-zinc-900' : 'text-zinc-100'">
+              外部修图软件路径
+            </span>
+            <div class="flex items-center space-x-2">
+              <button
+                @click="handleBrowseExternalEditor"
+                class="px-2.5 py-1 rounded-lg bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 text-[#64D2FF] text-[11px] font-medium cursor-pointer"
+              >
+                选择程序
+              </button>
+              <button
+                v-if="store.externalEditorPath"
+                @click="handleClearExternalEditor"
+                class="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[#8E8E93] text-[11px] cursor-pointer"
+              >
+                恢复默认
+              </button>
+            </div>
+          </div>
+          <p class="text-[11px] font-mono truncate" :class="store.theme === 'light' ? 'text-zinc-500' : 'text-zinc-400'">
+            {{ store.externalEditorPath || "未指定（将使用系统默认关联程序打开）" }}
+          </p>
+        </div>
 
         <!-- 7. 关于与引擎技术规格 -->
         <div

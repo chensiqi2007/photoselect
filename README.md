@@ -7,7 +7,7 @@
 
 专为商业摄影师、独立摄影师、生态鸟类摄影师与影像创作者打造的高性能桌面暗房快速初筛与管理工具。
 
-[![Version](https://img.shields.io/badge/version-v1.2.0-38BDF8?style=flat-square&logo=git)](https://github.com/chensiqi2007/photoselect)
+[![Version](https://img.shields.io/badge/version-v1.3.0-38BDF8?style=flat-square&logo=git)](https://github.com/chensiqi2007/photoselect)
 [![Tauri](https://img.shields.io/badge/Tauri-2.0-FFC131?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Rust](https://img.shields.io/badge/Rust-1.78+-DEA584?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
@@ -54,8 +54,19 @@
 - **摄影棚级 2×2 参数矩阵**：直观高对比度呈现光圈、快门、ISO、焦距及色彩空间。
 
 ### 👤 本地人物聚类（按人找图）& DirectML GPU / NPU 算力调度
-- **跨照片人物识别聚类**：支持一键扫描目录内人像并生成人物头像列表与照片数量角标，点击头像即可秒级筛选该人物的全部照片（Open-Core 仓库不包含私有模型权重，需本地或发行版内核支持）。
+- **跨照片人物识别聚类 & 按人物导出**：支持一键扫描目录内人像并生成带数量角标的人物头像列表，支持给人物重命名并持久化，点击头像即可秒级筛选该人物的全部照片；导出时支持「按人物分目录归类」（单人按姓名建目录、多人归入 `合照/`）。
 - **DirectML GPU / NPU / CPU 多后端热切换**：支持在设置中实时切换算力后端，默认自动优先调度高吞吐 DirectML GPU 管线，无重启即时生效。
+
+> [!NOTE]
+> **开源与商业闭源边界说明 (Open-Core Architecture)**：本公开仓库遵循 **AGPL-3.0** 协议，提供完整的 Open-Core 桌面框架、零导入解码管线、WebGL 视口、XMP 侧车同步与基础感知哈希回退实现；**私有 AI 模型权重（ONNX）、端侧神经推理内核（`src-tauri/src/proprietary/`）及模型训练评测管线均属于商业闭源资产，不包含在本开源仓库中**。如需开箱即用的完整 AI 选片与端侧推理加速体验，请直接下载官方发布的预编译发行版安装包。
+
+### 📊 实时 RGB 直方图 · 多选撤销 · 全局搜索排序 · 外部修图联动 (v1.3.0)
+- **实时 RGB / 亮度直方图**：右侧检视面板顶部实时采样 `R / G / B / Luma` 分布曲线（支持 RGB 叠加与纯亮度切换），精准提示高光过曝与暗部死黑溢出比例。
+- **多选批量打标 & 50 步撤销重做**：支持 `Shift` 区间连选、`Ctrl` 增减选与 `Ctrl+A` 全选批量标旗评星，支持 `Ctrl+Z` / `Ctrl+Shift+Z` 50 步撤销重做并同步持久化。
+- **安全移入系统回收站**：淘汰废片支持一键带二次确认安全移入系统回收站（Windows `SHFileOperationW` / Linux `gio trash`，绝不永久删除）。
+- **全局搜索与多维排序**：支持 `/` 或 `Ctrl+F` 搜索文件名、标签、机身、镜头与人物别名，支持按文件名、拍摄时间、星级、锐度分与文件大小升降序排列。
+- **摄影师快捷联动 & 无损 90° 旋转**：支持一键「定位文件」与「外部修图软件打开」（可在设置中指定 Photoshop / Lightroom / Capture One），支持 `R` / `Shift+R` WebGL 无损预览旋转（不改写原片）。
+- **交互式新手向导**：首次启动自动弹出 6 步暗房新手向导，也可随时点击顶部右上角 `?` 按钮重开。
 
 ### 🔍 High-DPI 多档等比无损缩放 (100% / 125% / 150% / 200%)
 - **高分屏全界面自适应**：专为 2K、4K、5K 监视器及外接专业大屏优化，提供 `100%`、`125%`、`150%`、`200%` 四档等比无损缩放。

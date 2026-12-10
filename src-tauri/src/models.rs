@@ -313,7 +313,21 @@ pub struct ExportConfig {
     pub split_folders: bool,
     pub generate_xmp: bool,
     pub rename_pattern: Option<String>,
+    #[serde(default)]
+    pub group_by_person: bool,
+    #[serde(default)]
+    pub person_aliases: std::collections::HashMap<String, String>,
     pub items: Vec<PhotoGroup>,
+}
+
+/// 安全移入系统回收站结果摘要
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashSummary {
+    pub moved_photos: usize,
+    pub moved_files: usize,
+    pub freed_bytes: u64,
+    pub errors: Vec<String>,
 }
 
 /// 导出实时进度与结果汇报

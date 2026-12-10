@@ -48,6 +48,7 @@ const operation = ref<ExportOp>("copy");
 const exportStrategy = ref<ExportStrategy>("raw_only");
 const smartFallback = ref<boolean>(true);
 const splitFolders = ref<boolean>(false);
+const groupByPerson = ref<boolean>(false);
 const generateXmp = ref<boolean>(true);
 
 // 重命名模板
@@ -161,6 +162,8 @@ const doExport = async () => {
     split_folders: splitFolders.value,
     generate_xmp: generateXmp.value,
     rename_pattern: renamePattern.value === "{original}" ? null : renamePattern.value,
+    group_by_person: groupByPerson.value,
+    person_aliases: store.personAliases,
     items,
   };
 
@@ -423,6 +426,13 @@ onUnmounted(() => {
             <label class="flex items-center space-x-2 cursor-pointer text-[#E5E5E5]">
               <input type="checkbox" v-model="splitFolders" class="rounded accent-blue-500 cursor-pointer" />
               <span>分设独立子目录: 分别存放至 /RAW、/JPG 与 /VIDEO 文件夹</span>
+            </label>
+            <label
+              v-if="store.personClusters.length > 0"
+              class="flex items-center space-x-2 cursor-pointer text-[#E5E5E5]"
+            >
+              <input type="checkbox" v-model="groupByPerson" class="rounded accent-purple-500 cursor-pointer" />
+              <span>按人物分目录归类: 单人按姓名建文件夹，多人归入「合照」</span>
             </label>
             <label class="flex items-center space-x-2 cursor-pointer text-[#E5E5E5]">
               <input type="checkbox" v-model="generateXmp" class="rounded accent-emerald-500 cursor-pointer" />
