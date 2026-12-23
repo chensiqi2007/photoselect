@@ -5,6 +5,31 @@
 export type FlagStatus = 1 | 0 | -1; // 1: Pick (留用), 0: Unflagged, -1: Reject (淘汰)
 export type ColorLabel = "none" | "red" | "yellow" | "green" | "blue" | "purple";
 export type ViewMode = "loupe" | "grid" | "compare";
+export type GridGroupBy = "none" | "person" | "cluster" | "date";
+export type GridSectionKind =
+  | "person"
+  | "group_shot"
+  | "no_person"
+  | "burst"
+  | "subject"
+  | "single"
+  | "date"
+  | "unknown_date";
+
+export interface GridSection {
+  key: string;
+  kind: GridSectionKind;
+  label: string;
+  personId?: string;
+  avatarUrl?: string;
+  clusterId?: string;
+  memberIds: string[];
+  photos: PhotoGroup[];
+  pickedCount: number;
+  rejectedCount: number;
+  collapsed: boolean;
+  startIndex: number;
+}
 export type ComputeBackendMode = "auto" | "npu" | "gpu" | "cpu_ai" | "cpu_classic";
 
 export interface ComputeDeviceInfo {

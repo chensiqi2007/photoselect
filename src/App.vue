@@ -178,7 +178,7 @@ onUnmounted(() => {
                         : 'bg-white/[0.08] border-white/[0.1] text-[#AEAEB2]'
                     ]"
                   >
-                    v1.3.0
+                    v1.4.0
                   </span>
                 </div>
 

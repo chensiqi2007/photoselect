@@ -8,6 +8,9 @@ import type {
   PhotoGroup,
   ScanResult,
   ViewMode,
+  GridGroupBy,
+  GridSection,
+  GridSectionKind,
   WorkspaceRecord,
   BurstConfig,
   BurstCluster,
@@ -53,6 +56,56 @@ export interface AiBatchProgress {
 
 let detectEyesTimer: ReturnType<typeof setTimeout> | null = null;
 let detectRequestId = 0;
+
+function readInitialGridGroupBy(): GridGroupBy {
+  if (typeof localStorage === "undefined") return "none";
+  const raw = localStorage.getItem("photoselect_grid_group_by");
+  if (raw === "person" || raw === "cluster" || raw === "date" || raw === "none") {
+    return raw;
+  }
+  return "none";
+}
+
+function sectionStorageKey(groupBy: GridGroupBy, folderPath: string): string {
+  return `photoselect_sections::${groupBy}::${folderPath}`;
+}
+
+function sectionMetaOf(
+  photo: PhotoGroup,
+  groupBy: GridGroupBy,
+  personAliases: Record<string, string>
+): { key: string; kind: GridSectionKind; label: string; personId?: string; clusterId?: string } {
+  if (groupBy === "person") {
+    const pids = photo.person_group_ids || [];
+    if (pids.length === 0) {
+      return { key: "person:__none", kind: "no_person", label: "" };
+    }
+    if (pids.length > 1) {
+      return { key: "person:__group", kind: "group_shot", label: "" };
+    }
+    const pid = pids[0];
+    const alias = (personAliases[pid] || "").trim();
+    return { key: `person:${pid}`, kind: "person", label: alias || pid, personId: pid };
+  }
+
+  if (groupBy === "cluster") {
+    const gid = photo.burst_group_id || photo.subject_group_id;
+    if (!gid) {
+      return { key: "cluster:__single", kind: "single", label: "" };
+    }
+    const kind: GridSectionKind = photo.burst_group_id ? "burst" : "subject";
+    return { key: `cluster:${gid}`, kind, label: gid, clusterId: gid };
+  }
+
+  const rawDate = (photo.capture_time || photo.exif?.capture_time || "")
+    .trim()
+    .slice(0, 10)
+    .replace(/:/g, "-");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+    return { key: `date:${rawDate}`, kind: "date", label: rawDate };
+  }
+  return { key: "date:__unknown", kind: "unknown_date", label: "" };
+}
 
 export const usePhotoStore = defineStore("photo", {
   state: () => ({
@@ -146,11 +199,15 @@ export const usePhotoStore = defineStore("photo", {
     // 分组折叠选片视图 (Group Stacking / Folding View)
     isGroupFoldedMode: (typeof localStorage !== "undefined" && localStorage.getItem("photoselect_group_folded") === "true") as boolean,
     expandedGroupIds: [] as string[],
+
+    // 网格分区显示与折叠聚类组状态
+    gridGroupBy: readInitialGridGroupBy() as GridGroupBy,
+    collapsedSectionKeys: [] as string[],
   }),
 
   getters: {
-    /// 根据当前所有过滤条件得出的动态展示序列 (秒级响应)
-    filteredGroups(state): PhotoGroup[] {
+    /// 筛选并排序后的基础照片列表
+    sortedFilteredGroups(state): PhotoGroup[] {
       const baseFiltered = state.groups.filter((g) => {
         // 1. 最低星级过滤
         if (g.rating < state.filter.min_rating) return false;
@@ -257,6 +314,12 @@ export const usePhotoStore = defineStore("photo", {
         });
       }
 
+      return sorted;
+    },
+
+    /// 应用原有「分组折叠」叠放逻辑后的照片列表
+    stackedGroups(state): PhotoGroup[] {
+      const sorted = this.sortedFilteredGroups;
       // 如果未开启分组折叠模式，直接平铺展示全量照片
       if (!state.isGroupFoldedMode) {
         return sorted;
@@ -285,6 +348,118 @@ export const usePhotoStore = defineStore("photo", {
         // 如果处于折叠叠放状态，仅展示被选为代表帧的照片
         return photo.id === groupRepPhotoIdMap.get(gid);
       });
+    },
+
+    /// 按当前 gridGroupBy 生成网格分区列表 (每张照片只出现一次)
+    gridSections(state): GridSection[] {
+      if (state.gridGroupBy === "none") return [];
+
+      const groupBy = state.gridGroupBy;
+      const collapsedSet = new Set(state.collapsedSectionKeys);
+      const avatarByPersonId = new Map<string, string>();
+      for (const pc of state.personClusters) {
+        avatarByPersonId.set(pc.personId, pc.avatarDataUrl);
+      }
+
+      const bucketMap = new Map<string, GridSection>();
+      const ensureBucket = (meta: {
+        key: string;
+        kind: GridSectionKind;
+        label: string;
+        personId?: string;
+        clusterId?: string;
+      }): GridSection => {
+        let bucket = bucketMap.get(meta.key);
+        if (!bucket) {
+          bucket = {
+            key: meta.key,
+            kind: meta.kind,
+            label: meta.label,
+            personId: meta.personId,
+            avatarUrl: meta.personId ? avatarByPersonId.get(meta.personId) : undefined,
+            clusterId: meta.clusterId,
+            memberIds: [],
+            photos: [],
+            pickedCount: 0,
+            rejectedCount: 0,
+            collapsed: collapsedSet.has(meta.key),
+            startIndex: -1,
+          };
+          bucketMap.set(meta.key, bucket);
+        }
+        return bucket;
+      };
+
+      for (const photo of this.sortedFilteredGroups) {
+        const meta = sectionMetaOf(photo, groupBy, state.personAliases);
+        const bucket = ensureBucket(meta);
+        bucket.memberIds.push(photo.id);
+        if (photo.flag === 1) bucket.pickedCount++;
+        else if (photo.flag === -1) bucket.rejectedCount++;
+      }
+
+      for (const photo of this.stackedGroups) {
+        const meta = sectionMetaOf(photo, groupBy, state.personAliases);
+        const bucket = ensureBucket(meta);
+        bucket.photos.push(photo);
+      }
+
+      const ordered: GridSection[] = [];
+      if (groupBy === "person") {
+        const added = new Set<string>();
+        for (const pc of state.personClusters) {
+          const key = `person:${pc.personId}`;
+          const bucket = bucketMap.get(key);
+          if (bucket && bucket.memberIds.length > 0) {
+            ordered.push(bucket);
+            added.add(key);
+          }
+        }
+        for (const [key, bucket] of bucketMap.entries()) {
+          if (added.has(key) || bucket.memberIds.length === 0) continue;
+          if (key === "person:__group" || key === "person:__none") continue;
+          ordered.push(bucket);
+          added.add(key);
+        }
+        const groupShot = bucketMap.get("person:__group");
+        if (groupShot && groupShot.memberIds.length > 0) ordered.push(groupShot);
+        const noPerson = bucketMap.get("person:__none");
+        if (noPerson && noPerson.memberIds.length > 0) ordered.push(noPerson);
+      } else if (groupBy === "cluster") {
+        for (const [key, bucket] of bucketMap.entries()) {
+          if (key === "cluster:__single" || bucket.memberIds.length === 0) continue;
+          ordered.push(bucket);
+        }
+        const singles = bucketMap.get("cluster:__single");
+        if (singles && singles.memberIds.length > 0) ordered.push(singles);
+      } else {
+        for (const [key, bucket] of bucketMap.entries()) {
+          if (key === "date:__unknown" || bucket.memberIds.length === 0) continue;
+          ordered.push(bucket);
+        }
+        const unknown = bucketMap.get("date:__unknown");
+        if (unknown && unknown.memberIds.length > 0) ordered.push(unknown);
+      }
+
+      let cursor = 0;
+      for (const section of ordered) {
+        if (section.collapsed || section.photos.length === 0) {
+          section.startIndex = -1;
+        } else {
+          section.startIndex = cursor;
+          cursor += section.photos.length;
+        }
+      }
+
+      return ordered;
+    },
+
+    /// 根据当前所有过滤条件及分组折叠得出的动态展示序列 (全局各视图共用)
+    filteredGroups(state): PhotoGroup[] {
+      if (state.gridGroupBy === "none") {
+        return this.stackedGroups;
+      }
+      return this.gridSections.flatMap((s) => (s.collapsed ? [] : s.photos));
     },
 
     /// 聚合组元数据映射表，方便网格卡片即时获取叠放张数与展开状态
@@ -456,8 +631,12 @@ export const usePhotoStore = defineStore("photo", {
         this.groups = result.groups;
         this.burstClusters = [];
         this.subjectClusters = [];
+        this.personClusters = [];
+        this.filter.selected_person_id = null;
         this.expandedGroupIds = [];
+        this.loadCollapsedSections();
         this.selectedIndex = 0;
+        this.ensureValidSelection();
         await this.loadRecentWorkspaces();
       } catch (err) {
         console.error("加载目录失败:", err);
@@ -1215,6 +1394,199 @@ export const usePhotoStore = defineStore("photo", {
       this.expandedGroupIds = [];
     },
 
+    /// 切换网格分区方式
+    setGridGroupBy(mode: GridGroupBy) {
+      if (this.gridGroupBy === mode) return;
+      const prevId = this.currentPhoto?.id ?? null;
+      this.gridGroupBy = mode;
+      try {
+        localStorage.setItem("photoselect_grid_group_by", mode);
+      } catch {
+        // ignore
+      }
+      this.loadCollapsedSections();
+      this.restoreSelection(prevId);
+    },
+
+    /// 读取当前文件夹 + 分组方式的折叠状态
+    loadCollapsedSections() {
+      if (typeof localStorage === "undefined" || this.gridGroupBy === "none" || !this.currentFolderPath) {
+        this.collapsedSectionKeys = [];
+        return;
+      }
+      try {
+        const raw = localStorage.getItem(sectionStorageKey(this.gridGroupBy, this.currentFolderPath));
+        const parsed = raw ? JSON.parse(raw) : [];
+        this.collapsedSectionKeys = Array.isArray(parsed)
+          ? parsed.filter((k): k is string => typeof k === "string")
+          : [];
+      } catch {
+        this.collapsedSectionKeys = [];
+      }
+    },
+
+    /// 持久化当前文件夹 + 分组方式的折叠状态
+    persistCollapsedSections() {
+      if (typeof localStorage === "undefined" || this.gridGroupBy === "none" || !this.currentFolderPath) {
+        return;
+      }
+      try {
+        localStorage.setItem(
+          sectionStorageKey(this.gridGroupBy, this.currentFolderPath),
+          JSON.stringify(this.collapsedSectionKeys)
+        );
+      } catch {
+        // ignore
+      }
+    },
+
+    /// 折叠或展开后按 id 尽量保持选中项；否则跳至 fallbackKey 附近可见组
+    restoreSelection(prevId: string | null, fallbackKey?: string) {
+      const list = this.filteredGroups;
+      if (list.length === 0) {
+        this.selectedIndex = 0;
+        this.compareIndex = null;
+        return;
+      }
+      if (prevId) {
+        const idx = list.findIndex((p) => p.id === prevId);
+        if (idx >= 0) {
+          this.selectedIndex = idx;
+          if (this.compareIndex !== null && (this.compareIndex >= list.length || this.compareIndex === idx)) {
+            this.compareIndex = null;
+          }
+          return;
+        }
+      }
+      if (fallbackKey) {
+        const sections = this.gridSections;
+        const sIdx = sections.findIndex((s) => s.key === fallbackKey);
+        if (sIdx >= 0) {
+          let target: GridSection | null = null;
+          for (let i = sIdx + 1; i < sections.length; i++) {
+            const s = sections[i];
+            if (!s.collapsed && s.photos.length > 0 && s.startIndex >= 0) {
+              target = s;
+              break;
+            }
+          }
+          if (!target) {
+            for (let i = sIdx - 1; i >= 0; i--) {
+              const s = sections[i];
+              if (!s.collapsed && s.photos.length > 0 && s.startIndex >= 0) {
+                target = s;
+                break;
+              }
+            }
+          }
+          if (target) {
+            this.selectedIndex = target.startIndex;
+            this.selectedIds = [target.photos[0].id];
+            this.lastAnchorIndex = target.startIndex;
+            this.compareIndex = null;
+            return;
+          }
+        }
+      }
+      this.ensureValidSelection();
+      const cur = list[this.selectedIndex];
+      this.selectedIds = cur ? [cur.id] : [];
+      this.lastAnchorIndex = cur ? this.selectedIndex : null;
+    },
+
+    /// 折叠/展开单个分区
+    toggleSectionCollapsed(key: string) {
+      const prevId = this.currentPhoto?.id ?? null;
+      const idx = this.collapsedSectionKeys.indexOf(key);
+      let collapsing = false;
+      if (idx >= 0) {
+        this.collapsedSectionKeys = this.collapsedSectionKeys.filter((k) => k !== key);
+      } else {
+        this.collapsedSectionKeys = [...this.collapsedSectionKeys, key];
+        collapsing = true;
+      }
+      this.persistCollapsedSections();
+      this.restoreSelection(prevId, collapsing ? key : undefined);
+    },
+
+    /// 折叠全部分区
+    collapseAllSections() {
+      const prevId = this.currentPhoto?.id ?? null;
+      this.collapsedSectionKeys = this.gridSections.map((s) => s.key);
+      this.persistCollapsedSections();
+      this.restoreSelection(prevId);
+    },
+
+    /// 展开全部分区
+    expandAllSections() {
+      const prevId = this.currentPhoto?.id ?? null;
+      this.collapsedSectionKeys = [];
+      this.persistCollapsedSections();
+      this.restoreSelection(prevId);
+    },
+
+    /// 全部折叠 / 全部展开切换
+    toggleAllSections() {
+      if (this.gridGroupBy === "none") {
+        this.showToast("请先在网格中选择分组方式");
+        return;
+      }
+      const sections = this.gridSections;
+      if (sections.length === 0) return;
+      const allCollapsed = sections.every((s) => s.collapsed);
+      if (allCollapsed) {
+        this.expandAllSections();
+      } else {
+        this.collapseAllSections();
+      }
+    },
+
+    /// 获取当前选中照片所属的分区 key
+    currentSectionKey(): string | null {
+      const cur = this.currentPhoto;
+      if (!cur || this.gridGroupBy === "none") return null;
+      for (const s of this.gridSections) {
+        if (s.memberIds.includes(cur.id)) return s.key;
+      }
+      return null;
+    },
+
+    /// 跳转到上一组 (-1) 或下一组 (1)
+    jumpToSection(dir: 1 | -1) {
+      if (this.gridGroupBy === "none") {
+        this.showToast("请先在网格中选择分组方式");
+        return;
+      }
+      const sections = this.gridSections;
+      if (sections.length === 0) return;
+      const curKey = this.currentSectionKey();
+      const curIdx = curKey ? sections.findIndex((s) => s.key === curKey) : dir === 1 ? -1 : sections.length;
+
+      for (let i = curIdx + dir; i >= 0 && i < sections.length; i += dir) {
+        const s = sections[i];
+        if (!s.collapsed && s.photos.length > 0 && s.startIndex >= 0) {
+          this.selectedIndex = s.startIndex;
+          this.selectedIds = [s.photos[0].id];
+          this.lastAnchorIndex = s.startIndex;
+          if (this.compareIndex === s.startIndex) {
+            this.compareIndex = null;
+          }
+          return;
+        }
+      }
+    },
+
+    /// 折叠/展开当前选中照片所在的分区
+    toggleCurrentSection() {
+      if (this.gridGroupBy === "none") {
+        this.showToast("请先在网格中选择分组方式");
+        return;
+      }
+      const key = this.currentSectionKey();
+      if (!key) return;
+      this.toggleSectionCollapsed(key);
+    },
+
     /// 触发严格去重与同主体视觉聚类分析 (支持 NPU/GPU/CPU 驱动 128-D 语义嵌入与 dHash 混合聚类)
     async detectSimilarityAndDuplicates(config?: SimilarityConfig) {
       if (!this.groups.length) return [];
@@ -1401,17 +1773,97 @@ export const usePhotoStore = defineStore("photo", {
       this.selectedIds = cur ? [cur.id] : [];
     },
 
-    async batchSetFlag(flag: FlagStatus) {
-      const targets = this.groups.filter((g) => this.selectedIds.includes(g.id));
-      if (targets.length === 0) return;
+    async batchSetFlagForIds(ids: string[], flag: FlagStatus, label: string) {
+      const idSet = new Set(ids);
+      const targets = this.groups.filter((g) => idSet.has(g.id));
+      if (targets.length === 0) return 0;
       const undoItems = targets.map((p) => ({
         id: p.id,
         before: { flag: p.flag, rating: p.rating, color_label: p.color_label },
         after: { flag, rating: p.rating, color_label: p.color_label },
       }));
-      this.pushUndoEntry(`批量标记 (${targets.length} 张)`, undoItems);
+      this.pushUndoEntry(label, undoItems);
       await this.applySnapshotBatch(undoItems.map((it) => ({ id: it.id, state: it.after })));
-      this.showToast(`已批量标记 ${targets.length} 张`);
+      return targets.length;
+    },
+
+    async batchSetFlag(flag: FlagStatus) {
+      const count = await this.batchSetFlagForIds(
+        this.selectedIds,
+        flag,
+        `批量标记 (${this.selectedIds.length} 张)`
+      );
+      if (count > 0) {
+        this.showToast(`已批量标记 ${count} 张`);
+      }
+    },
+
+    /// 整组留用 / 整组淘汰 (支持 Ctrl+Z 撤销)
+    async setFlagForSection(key: string, flag: FlagStatus) {
+      const section = this.gridSections.find((s) => s.key === key);
+      if (!section || section.memberIds.length === 0) return;
+      const actionLabel = flag === 1 ? "整组留用" : flag === -1 ? "整组淘汰" : "整组取消标记";
+      const count = await this.batchSetFlagForIds(
+        section.memberIds,
+        flag,
+        `${actionLabel} (${section.memberIds.length} 张)`
+      );
+      if (count > 0) {
+        this.showToast(`${actionLabel} ${count} 张`);
+      }
+    },
+
+    /// 分区内留优汰次: 保留最佳帧 (Pick)，其余淘汰 (Reject)，支持 Ctrl+Z 撤销
+    async pickBestInSection(key: string) {
+      const section = this.gridSections.find((s) => s.key === key);
+      if (!section || section.memberIds.length === 0) return;
+      const byId = new Map(this.groups.map((g) => [g.id, g]));
+      const memberPhotos = section.memberIds
+        .map((id) => byId.get(id))
+        .filter((p): p is PhotoGroup => Boolean(p));
+      if (memberPhotos.length === 0) return;
+
+      let bestPhoto: PhotoGroup | null =
+        memberPhotos.find((p) => p.is_burst_best || p.is_subject_best) || null;
+      if (!bestPhoto) {
+        let bestScore = -Infinity;
+        let hasScore = false;
+        for (const p of memberPhotos) {
+          const sc = p.neural_score ?? p.sharpness_score;
+          if (sc != null) {
+            hasScore = true;
+            if (sc > bestScore) {
+              bestScore = sc;
+              bestPhoto = p;
+            }
+          }
+        }
+        if (!hasScore) bestPhoto = null;
+      }
+      if (!bestPhoto) {
+        let bestRating = -1;
+        for (const p of memberPhotos) {
+          const r = p.rating || 0;
+          if (r > bestRating) {
+            bestRating = r;
+            bestPhoto = p;
+          }
+        }
+      }
+      if (!bestPhoto) bestPhoto = memberPhotos[0];
+
+      const undoItems = memberPhotos.map((p) => ({
+        id: p.id,
+        before: { flag: p.flag, rating: p.rating, color_label: p.color_label },
+        after: {
+          flag: (p.id === bestPhoto!.id ? 1 : -1) as FlagStatus,
+          rating: p.rating,
+          color_label: p.color_label,
+        },
+      }));
+      this.pushUndoEntry(`留优汰次 (${memberPhotos.length} 张)`, undoItems);
+      await this.applySnapshotBatch(undoItems.map((it) => ({ id: it.id, state: it.after })));
+      this.showToast(`已留优 ${bestPhoto.base_name}，其余 ${memberPhotos.length - 1} 张标记为淘汰`);
     },
 
     async batchSetRating(rating: number) {

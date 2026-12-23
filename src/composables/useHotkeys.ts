@@ -159,6 +159,27 @@ export function useHotkeys() {
       return;
     }
 
+    // 5.5 网格分区导航与折叠: [ / ] 跳组, H 折叠当前组, Shift+H 全部折叠/展开切换
+    if (!e.ctrlKey && !e.metaKey && e.key === "]") {
+      e.preventDefault();
+      store.jumpToSection(1);
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && e.key === "[") {
+      e.preventDefault();
+      store.jumpToSection(-1);
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && key === "h") {
+      e.preventDefault();
+      if (e.shiftKey) {
+        store.toggleAllSections();
+      } else {
+        store.toggleCurrentSection();
+      }
+      return;
+    }
+
     // 6. 视图模式切换: E (单图 Loupe) / G (网格 Grid) / C (对比 Compare)
     if (key === "e") {
       e.preventDefault();

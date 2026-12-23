@@ -29,7 +29,16 @@ export default {
       fontFamily: {
         sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
         mono: ["JetBrains Mono", "Fira Code", "monospace"],
-      }
+      },
+      aspectRatio: {
+        "4/3": "4 / 3",
+      },
+      spacing: {
+        "0.2": "0.05rem",
+      },
+      backdropBlur: {
+        xs: "2px",
+      },
     },
   },
   plugins: [],

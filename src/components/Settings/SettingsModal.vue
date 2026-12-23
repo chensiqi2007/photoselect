@@ -724,7 +724,7 @@ const handleClearExternalEditor = async () => {
                   : 'bg-[#202026] border-[#2E2E36] text-zinc-400'
               ]"
             >
-              PhotoSelect v0.2.0 • URL Time
+              PhotoSelect v1.4.0 • URL Time
             </span>
           </div>
           <p

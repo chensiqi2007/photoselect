@@ -47,6 +47,29 @@ export interface Translations {
     resetGrid: string;
     refBadge: string;
     candBadge: string;
+    groupBy: string;
+    groupNone: string;
+    groupPerson: string;
+    groupCluster: string;
+    groupDate: string;
+    collapseAll: string;
+    expandAll: string;
+    pickSection: string;
+    rejectSection: string;
+    pickBestRest: string;
+    groupShot: string;
+    noPerson: string;
+    singles: string;
+    unknownDate: string;
+    burstTitle: string;
+    subjectTitle: string;
+    photoCount: string;
+    personNotClustered: string;
+    runPersonCluster: string;
+    clusterNotRun: string;
+    runBurstCluster: string;
+    runSimilarity: string;
+    sectionHints: string;
   };
   compare: {
     refPhoto: string;
@@ -247,11 +270,34 @@ const zhCN: Translations = {
     totalPhotos: "共 {0} 张照片",
     selectedIndex: "当前选定: #{0}",
     compareTarget: "对比图: #{0}",
-    hints: "💡 按住 Ctrl 点击照片选择两张对比 • Ctrl+滚轮缩放 • 双击大图",
+    hints: "💡 Ctrl+点击对比 • Ctrl+滚轮缩放 • 双击大图 • [ ] 跳组 • H 折叠",
     noPhotos: "当前筛选条件下无照片",
     resetGrid: "重置默认大小 (220px)",
     refBadge: "A (参考)",
     candBadge: "B (对比)",
+    groupBy: "分组",
+    groupNone: "不分组",
+    groupPerson: "人物",
+    groupCluster: "连拍·同主体",
+    groupDate: "日期",
+    collapseAll: "全部折叠",
+    expandAll: "全部展开",
+    pickSection: "整组留用",
+    rejectSection: "整组淘汰",
+    pickBestRest: "★ 留优汰次",
+    groupShot: "合照",
+    noPerson: "未识别人物",
+    singles: "独立散片",
+    unknownDate: "未知日期",
+    burstTitle: "连拍 {0}",
+    subjectTitle: "同主体 {0}",
+    photoCount: "{0} 张",
+    personNotClustered: "尚未识别人物",
+    runPersonCluster: "识别人物",
+    clusterNotRun: "尚未执行连拍/同主体分析",
+    runBurstCluster: "连拍聚合",
+    runSimilarity: "同主体分析",
+    sectionHints: "[ ] 跳组 · H 折叠",
   },
   compare: {
     refPhoto: "图 A (参考)",
@@ -324,7 +370,7 @@ const zhCN: Translations = {
     uiScaleDesc: "自适应 High-DPI 高分屏，支持 100%、125%、150%、200% 页面与字体比例缩放",
     about: "关于 PhotoSelect Desktop",
     version: "版本",
-    engineDesc: "Zero-Import 零导入纯原生相机 RAW+JPG 极速选片平台 v0.2.0。全新搭载高速连拍聚合、感知哈希严格去重与同主体分组折叠视图，支持 XMP 生态级双向同步、100%~200% High-DPI 缩放与 AI 智能选片。",
+    engineDesc: "Zero-Import 零导入纯原生相机 RAW+JPG 极速选片平台 v1.4.0。全新搭载高速连拍聚合、感知哈希严格去重与同主体分组折叠视图，支持 XMP 生态级双向同步、100%~200% High-DPI 缩放与 AI 智能选片。",
     close: "完成",
     aiTitle: "AI 选图服务",
     aiEnabled: "启用视觉 AI 选图",
@@ -431,11 +477,34 @@ const zhTW: Translations = {
     totalPhotos: "共 {0} 張照片",
     selectedIndex: "目前選定: #{0}",
     compareTarget: "對比圖: #{0}",
-    hints: "💡 按住 Ctrl 點擊照片選擇兩張對比 • Ctrl+滾輪縮放 • 雙擊大圖",
+    hints: "💡 Ctrl+點擊對比 • Ctrl+滾輪縮放 • 雙擊大圖 • [ ] 跳組 • H 折疊",
     noPhotos: "目前篩選條件下無照片",
     resetGrid: "重置預設大小 (220px)",
     refBadge: "A (參考)",
     candBadge: "B (對比)",
+    groupBy: "分組",
+    groupNone: "不分組",
+    groupPerson: "人物",
+    groupCluster: "連拍·同主體",
+    groupDate: "日期",
+    collapseAll: "全部折疊",
+    expandAll: "全部展開",
+    pickSection: "整組留用",
+    rejectSection: "整組淘汰",
+    pickBestRest: "★ 留優汰次",
+    groupShot: "合照",
+    noPerson: "未識別人物",
+    singles: "獨立散片",
+    unknownDate: "未知日期",
+    burstTitle: "連拍 {0}",
+    subjectTitle: "同主體 {0}",
+    photoCount: "{0} 張",
+    personNotClustered: "尚未識別人物",
+    runPersonCluster: "識別人物",
+    clusterNotRun: "尚未執行連拍/同主體分析",
+    runBurstCluster: "連拍聚合",
+    runSimilarity: "同主體分析",
+    sectionHints: "[ ] 跳組 · H 折疊",
   },
   compare: {
     refPhoto: "圖 A (參考)",
@@ -508,7 +577,7 @@ const zhTW: Translations = {
     uiScaleDesc: "自適應 High-DPI 高解析度螢幕，支援 100%、125%、150%、200% 介面與字型比例縮放",
     about: "關於 PhotoSelect Desktop",
     version: "版本",
-    engineDesc: "Zero-Import 零導入純原生相機 RAW+JPG 極速選片平台 v0.2.0。全新搭載高速連拍聚合、感知雜湊嚴格去重與同主體分組折疊檢視，支援 XMP 生態級雙向同步、100%~200% High-DPI 縮放與 AI 智慧選片。",
+    engineDesc: "Zero-Import 零導入純原生相機 RAW+JPG 極速選片平台 v1.4.0。全新搭載高速連拍聚合、感知雜湊嚴格去重與同主體分組折疊檢視，支援 XMP 生態級雙向同步、100%~200% High-DPI 縮放與 AI 智慧選片。",
     close: "完成",
     aiTitle: "AI 選圖服務",
     aiEnabled: "啟用視覺 AI 選圖",
@@ -615,11 +684,34 @@ const enUS: Translations = {
     totalPhotos: "{0} Photos",
     selectedIndex: "Selected: #{0}",
     compareTarget: "Compare: #{0}",
-    hints: "💡 Hold Ctrl & click to compare • Ctrl+Wheel to resize • Double click for loupe",
+    hints: "💡 Ctrl+Click compare • Ctrl+Wheel resize • DblClick loupe • [ ] jump • H fold",
     noPhotos: "No photos match filter",
     resetGrid: "Reset Size (220px)",
     refBadge: "A (Ref)",
     candBadge: "B (Cand)",
+    groupBy: "Group",
+    groupNone: "None",
+    groupPerson: "People",
+    groupCluster: "Burst / Subject",
+    groupDate: "Date",
+    collapseAll: "Collapse All",
+    expandAll: "Expand All",
+    pickSection: "Pick All",
+    rejectSection: "Reject All",
+    pickBestRest: "★ Pick Best",
+    groupShot: "Group Shots",
+    noPerson: "No Face Detected",
+    singles: "Singles",
+    unknownDate: "Unknown Date",
+    burstTitle: "Burst {0}",
+    subjectTitle: "Subject {0}",
+    photoCount: "{0} photos",
+    personNotClustered: "People not yet clustered",
+    runPersonCluster: "Cluster People",
+    clusterNotRun: "No burst / subject clusters yet",
+    runBurstCluster: "Cluster Bursts",
+    runSimilarity: "Find Similar",
+    sectionHints: "[ ] Jump · H Fold",
   },
   compare: {
     refPhoto: "Photo A (Ref)",
@@ -692,7 +784,7 @@ const enUS: Translations = {
     uiScaleDesc: "Adaptive High-DPI display scaling, supporting 100%, 125%, 150%, and 200%",
     about: "About PhotoSelect Desktop",
     version: "Version",
-    engineDesc: "Zero-Import native RAW+JPG ultra-fast culling platform v0.2.0. Featuring burst clustering, dHash duplicate detection & subject-group folded views, bidirectional XMP keyword sync, 100%-200% High-DPI scaling, and AI-assisted culling.",
+    engineDesc: "Zero-Import native RAW+JPG ultra-fast culling platform v1.4.0. Featuring burst clustering, dHash duplicate detection & subject-group folded views, bidirectional XMP keyword sync, 100%-200% High-DPI scaling, and AI-assisted culling.",
     close: "Done",
     aiTitle: "AI Photo Selection",
     aiEnabled: "Enable vision AI selection",

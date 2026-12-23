@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {
   Check,
   X,
@@ -8,15 +8,82 @@ import {
   ZoomOut,
   RotateCcw,
   Layers,
-  Play,
+  ChevronRight,
+  Users,
+  User,
+  UserX,
+  CalendarDays,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Sparkles,
 } from "lucide-vue-next";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useI18n } from "../../i18n";
-import type { PhotoGroup } from "../../types/photo";
+import type { GridGroupBy, GridSection } from "../../types/photo";
+import GridPhotoCard from "./GridPhotoCard.vue";
 
 const store = usePhotoStore();
 const { t } = useI18n();
 const gridContainerRef = ref<HTMLElement | null>(null);
+
+const groupOptions = computed<{ value: GridGroupBy; label: string }[]>(() => [
+  { value: "none", label: t.value.grid.groupNone },
+  { value: "person", label: t.value.grid.groupPerson },
+  { value: "cluster", label: t.value.grid.groupCluster },
+  { value: "date", label: t.value.grid.groupDate },
+]);
+
+const sectionTitle = (s: GridSection): string => {
+  switch (s.kind) {
+    case "person":
+      return s.label;
+    case "group_shot":
+      return t.value.grid.groupShot;
+    case "no_person":
+      return t.value.grid.noPerson;
+    case "burst":
+      return t.value.grid.burstTitle.replace("{0}", s.label);
+    case "subject":
+      return t.value.grid.subjectTitle.replace("{0}", s.label);
+    case "single":
+      return t.value.grid.singles;
+    case "date":
+      return s.label;
+    case "unknown_date":
+      return t.value.grid.unknownDate;
+  }
+};
+
+const handleClusterPersons = async () => {
+  try {
+    const clusters = await store.clusterPersons(0.42);
+    store.showToast(`已识别 ${clusters.length} 位人物`);
+  } catch (err) {
+    store.showToast(`人物识别失败: ${String(err)}`);
+  }
+};
+
+const handleClusterBursts = async () => {
+  try {
+    const clusters = await store.clusterBursts({
+      threshold_ms: 500,
+      min_burst_count: 2,
+      auto_flag_best: false,
+    });
+    store.showToast(`已聚合 ${clusters.length} 组连拍`);
+  } catch (err) {
+    store.showToast(`连拍聚合失败: ${String(err)}`);
+  }
+};
+
+const handleAnalyzeSimilarity = async () => {
+  try {
+    const clusters = await store.detectSimilarityAndDuplicates();
+    store.showToast(`已识别 ${clusters.length} 组同主体`);
+  } catch (err) {
+    store.showToast(`同主体分析失败: ${String(err)}`);
+  }
+};
 
 // 缩放滚轮监听 (非 passive，拦截默认网页缩放并缩放网格卡片)
 const handleWheel = (e: WheelEvent) => {
@@ -26,6 +93,20 @@ const handleWheel = (e: WheelEvent) => {
     store.setGridItemSize(store.gridItemSize + delta);
   }
 };
+
+// 键盘跳组或切换选中后自动滚动到目标卡片
+watch(
+  () => store.selectedIndex,
+  async (idx) => {
+    await nextTick();
+    const container = gridContainerRef.value;
+    if (!container) return;
+    const el = container.querySelector(`[data-grid-index="${idx}"]`);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+);
 
 onMounted(() => {
   if (gridContainerRef.value) {
@@ -40,57 +121,6 @@ onUnmounted(() => {
     gridContainerRef.value.removeEventListener("wheel", handleWheel);
   }
 });
-
-const getBadgeLabel = (photo: PhotoGroup): string => {
-  if (photo.video_file) return "VIDEO";
-  if (photo.std_image && photo.raw_image) return "RAW+JPG";
-  if (photo.raw_image) return "RAW";
-  return "JPG";
-};
-
-// 单击照片卡片 (支持 Shift 区间连选与 Ctrl 增减多选)
-const handleCardClick = (index: number, e: MouseEvent) => {
-  const isCtrl = e.ctrlKey || e.metaKey;
-  if (e.shiftKey || isCtrl) {
-    store.selectPhotoWithModifiers(index, { ctrlKey: isCtrl, shiftKey: e.shiftKey });
-  } else {
-    store.selectPhotoWithModifiers(index, {});
-  }
-};
-
-const handleDoubleClick = (index: number) => {
-  store.selectIndex(index, false);
-  store.viewMode = "loupe";
-};
-
-const colorClassMap: Record<string, string> = {
-  red: "border-b-4 border-b-[#EF4444]",
-  yellow: "border-b-4 border-b-[#F59E0B]",
-  green: "border-b-4 border-b-[#10B981]",
-  blue: "border-b-4 border-b-[#3B82F6]",
-  purple: "border-b-4 border-b-[#8B5CF6]",
-  none: "border-b-4 border-b-transparent",
-};
-
-const isStackedCollapsed = (photo: PhotoGroup) => {
-  if (!store.isGroupFoldedMode) return false;
-  const gid = photo.burst_group_id || photo.subject_group_id;
-  if (!gid) return false;
-  const info = store.groupInfoMap.get(gid);
-  return info && info.count > 1 && !info.isExpanded;
-};
-
-const getGroupSummary = (photo: PhotoGroup) => {
-  const gid = photo.burst_group_id || photo.subject_group_id;
-  if (!gid) return null;
-  const info = store.groupInfoMap.get(gid);
-  if (!info || info.count <= 1) return null;
-  return {
-    gid,
-    count: info.count,
-    isExpanded: info.isExpanded,
-  };
-};
 </script>
 
 <template>
@@ -98,187 +128,207 @@ const getGroupSummary = (photo: PhotoGroup) => {
     <!-- 主网格滚动容器 -->
     <div
       ref="gridContainerRef"
-      class="flex-1 overflow-y-auto p-4 md:p-6 scroll-smooth"
+      class="flex-1 overflow-y-auto px-4 md:px-6 pb-6 scroll-smooth"
     >
+      <!-- 吸顶分组工具栏 (固定 44px 高度，与分组标题 sticky top-[44px] 精确衔接) -->
       <div
+        class="sticky top-0 z-30 h-11 -mx-4 md:-mx-6 px-4 md:px-6 mb-4 bg-[#141416]/90 backdrop-blur-xl border-b border-white/[0.06] flex items-center justify-between gap-2 overflow-x-auto"
+      >
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-[11px] font-medium text-[#8E8E93]">{{ t.grid.groupBy }}</span>
+          <div class="flex items-center bg-black/40 p-0.5 rounded-[10px] border border-white/[0.06] shadow-inner">
+            <button
+              v-for="opt in groupOptions"
+              :key="opt.value"
+              @click="store.setGridGroupBy(opt.value)"
+              :class="[
+                'px-2.5 py-1 rounded-[7px] text-[11px] font-medium transition-all duration-150 cursor-pointer whitespace-nowrap',
+                store.gridGroupBy === opt.value
+                  ? 'bg-[#3A3A3C]/90 text-white shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.12)] font-semibold'
+                  : 'text-[#8E8E93] hover:text-[#F5F5F7]',
+              ]"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- 尚未识别人物提示与快捷按钮 -->
+          <template v-if="store.gridGroupBy === 'person' && store.personClusters.length === 0 && store.groups.length > 0">
+            <span class="text-[11px] text-[#8E8E93] hidden sm:inline">{{ t.grid.personNotClustered }}</span>
+            <button
+              @click="handleClusterPersons"
+              :disabled="store.isClusteringPersons"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#30D158]/20 hover:bg-[#30D158]/30 text-[#30D158] border border-[#30D158]/35 text-[11px] font-medium cursor-pointer disabled:opacity-50 transition-all"
+            >
+              <Sparkles class="w-3 h-3" />
+              <span>{{ store.isClusteringPersons ? '...' : t.grid.runPersonCluster }}</span>
+            </button>
+          </template>
+
+          <!-- 尚未聚类连拍/同主体提示与快捷按钮 -->
+          <template
+            v-if="
+              store.gridGroupBy === 'cluster' &&
+              store.burstClusters.length === 0 &&
+              store.subjectClusters.length === 0 &&
+              store.groups.length > 0
+            "
+          >
+            <span class="text-[11px] text-[#8E8E93] hidden lg:inline">{{ t.grid.clusterNotRun }}</span>
+            <button
+              @click="handleClusterBursts"
+              :disabled="store.isBurstClustering"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/35 text-[11px] font-medium cursor-pointer disabled:opacity-50 transition-all"
+            >
+              <Layers class="w-3 h-3" />
+              <span>{{ store.isBurstClustering ? '...' : t.grid.runBurstCluster }}</span>
+            </button>
+            <button
+              @click="handleAnalyzeSimilarity"
+              :disabled="store.isAnalyzingSimilarity"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/35 text-[11px] font-medium cursor-pointer disabled:opacity-50 transition-all"
+            >
+              <Sparkles class="w-3 h-3" />
+              <span>{{ store.isAnalyzingSimilarity ? '...' : t.grid.runSimilarity }}</span>
+            </button>
+          </template>
+
+          <!-- 全部折叠 / 全部展开 -->
+          <template v-if="store.gridGroupBy !== 'none' && store.gridSections.length > 0">
+            <div class="h-4 w-[1px] bg-white/[0.08]"></div>
+            <button
+              @click="store.collapseAllSections()"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D1D6] border border-white/[0.08] text-[11px] font-medium cursor-pointer transition-all"
+              :title="t.grid.collapseAll"
+            >
+              <ChevronsDownUp class="w-3 h-3" />
+              <span>{{ t.grid.collapseAll }}</span>
+            </button>
+            <button
+              @click="store.expandAllSections()"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D1D6] border border-white/[0.08] text-[11px] font-medium cursor-pointer transition-all"
+              :title="t.grid.expandAll"
+            >
+              <ChevronsUpDown class="w-3 h-3" />
+              <span>{{ t.grid.expandAll }}</span>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- 模式 A: 不分组 (平铺网格) -->
+      <div
+        v-if="store.gridGroupBy === 'none'"
         class="grid gap-4 transition-all duration-150 ease-out"
         :style="{
           gridTemplateColumns: `repeat(auto-fill, minmax(${store.gridItemSize}px, 1fr))`,
         }"
       >
-        <div
+        <GridPhotoCard
           v-for="(photo, index) in store.filteredGroups"
           :key="photo.id"
-          @click="(e) => handleCardClick(index, e)"
-          @dblclick="handleDoubleClick(index)"
-          :class="[
-            'group relative aspect-4/3 rounded-2xl bg-[#1C1C1E] cursor-pointer overflow-hidden transition-all duration-200 ease-out flex flex-col justify-between border shadow-sm',
-            // 折叠叠放视觉层次阴影
-            isStackedCollapsed(photo)
-              ? 'shadow-[4px_4px_0px_#2C2C2E,8px_8px_0px_#1C1C1E] ring-1 ring-[#BF5AF2]/70'
-              : '',
-            // 选定高亮逻辑 (Apple Blue + 多选状态)
-            index === store.selectedIndex
-              ? 'border-[#0A84FF] ring-2 ring-[#0A84FF] shadow-[0_0_24px_rgba(10,132,255,0.35)] scale-[1.015] z-10'
-              : store.selectedIds.includes(photo.id)
-              ? 'border-[#64D2FF] ring-2 ring-[#64D2FF]/80 shadow-[0_0_16px_rgba(100,210,255,0.28)] z-10'
-              : index === store.compareIndex
-              ? 'border-[#30D158] ring-2 ring-[#30D158] shadow-[0_0_24px_rgba(48,209,88,0.35)] scale-[1.015] z-10'
-              : 'border-white/[0.08] hover:border-white/[0.22] hover:-translate-y-0.5 hover:shadow-xl opacity-90 hover:opacity-100',
-            colorClassMap[photo.color_label] || '',
-          ]"
+          :photo="photo"
+          :index="index"
+        />
+      </div>
+
+      <!-- 模式 B: 分区折叠显示 (人物 / 连拍·同主体 / 日期) -->
+      <div v-else-if="store.gridSections.length > 0" class="space-y-4">
+        <section
+          v-for="s in store.gridSections"
+          :key="s.key"
+          class="mb-4"
         >
-          <!-- 淘汰半透明遮罩 -->
-          <div
-            v-if="photo.flag === -1"
-            class="absolute inset-0 bg-black/65 z-10 flex items-center justify-center pointer-events-none backdrop-blur-[0.5px]"
+          <header
+            @click="store.toggleSectionCollapsed(s.key)"
+            class="sticky top-[44px] z-20 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#1C1C20]/95 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] cursor-pointer transition-colors shadow-sm"
           >
-            <div class="w-9 h-9 rounded-full bg-rose-500/90 flex items-center justify-center text-white shadow-xl">
-              <X class="w-5 h-5 stroke-[3]" />
-            </div>
-          </div>
+            <div class="flex items-center gap-2 min-w-0">
+              <ChevronRight
+                class="w-4 h-4 text-[#8E8E93] transition-transform duration-150 shrink-0"
+                :class="s.collapsed ? '' : 'rotate-90'"
+              />
+              <img
+                v-if="s.kind === 'person' && s.avatarUrl"
+                :src="s.avatarUrl"
+                :alt="sectionTitle(s)"
+                class="w-6 h-6 rounded-full object-cover ring-1 ring-white/20 shrink-0"
+              />
+              <Users v-else-if="s.kind === 'group_shot'" class="w-4 h-4 text-emerald-400 shrink-0" />
+              <UserX v-else-if="s.kind === 'no_person'" class="w-4 h-4 text-[#8E8E93] shrink-0" />
+              <User v-else-if="s.kind === 'person'" class="w-4 h-4 text-emerald-400 shrink-0" />
+              <Layers
+                v-else-if="s.kind === 'burst' || s.kind === 'subject' || s.kind === 'single'"
+                class="w-4 h-4 text-purple-400 shrink-0"
+              />
+              <CalendarDays v-else class="w-4 h-4 text-sky-400 shrink-0" />
 
-          <!-- 视频优先展示首帧，照片展示轻量缩略图流 -->
-          <video
-            v-if="photo.video_file"
-            :src="store.getPreviewUrl(photo) + '#t=0.01'"
-            preload="metadata"
-            muted
-            playsinline
-            class="absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-transform duration-200 group-hover:scale-[1.02]"
-          ></video>
-          <img
-            v-else
-            :src="store.getThumbnailUrl(photo)"
-            loading="lazy"
-            decoding="async"
-            alt=""
-            class="absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-transform duration-200 group-hover:scale-[1.02]"
-          />
-
-          <!-- 视频文件中央播放器微标 -->
-          <div v-if="photo.video_file" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-            <div class="w-10 h-10 rounded-full bg-black/60 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white/90 shadow-lg group-hover:scale-110 group-hover:bg-purple-600/80 transition-all">
-              <Play class="w-5 h-5 ml-0.5 fill-white/90" />
-            </div>
-          </div>
-
-          <!-- 卡片顶部悬浮条: 编号 + 留用徽章 + 对比身份徽章 + 叠放操作 -->
-          <div class="relative z-20 p-2 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/40 to-transparent">
-            <div class="flex items-center space-x-1">
-              <span class="text-[10px] font-mono font-bold text-white/90 bg-black/70 px-1.5 py-0.5 rounded backdrop-blur-sm shadow-sm">
-                #{{ index + 1 }}
+              <span class="text-xs font-semibold text-[#F4F4F5] truncate">
+                {{ sectionTitle(s) }}
               </span>
-
-              <!-- 对比角色徽章 -->
-              <span
-                v-if="index === store.selectedIndex && (store.viewMode === 'compare' || store.compareIndex !== null)"
-                class="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-blue-600 text-white shadow-sm"
-              >
-                {{ t.grid.refBadge }}
+              <span class="text-[11px] font-mono text-[#A1A1AA] bg-black/30 px-1.5 py-0.5 rounded shrink-0">
+                {{ t.grid.photoCount.replace('{0}', s.memberIds.length.toString()) }}
               </span>
               <span
-                v-else-if="index === store.compareIndex"
-                class="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-600 text-white shadow-sm"
+                v-if="s.pickedCount > 0"
+                class="text-[10px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 px-1.5 py-0.5 rounded shrink-0 inline-flex items-center gap-0.5"
               >
-                {{ t.grid.candBadge }}
+                <Check class="w-2.5 h-2.5 stroke-[3]" />
+                <span>{{ s.pickedCount }}</span>
               </span>
-
-              <!-- 连拍/同主体动作与最佳代表帧徽章 -->
               <span
-                v-if="photo.burst_group_id || photo.subject_group_id"
-                :class="[
-                  'text-[9px] font-mono font-bold px-1.5 py-0.2 rounded flex items-center space-x-0.5 shadow-sm',
-                  (photo.is_burst_best || photo.is_subject_best) ? 'bg-amber-400 text-black font-extrabold' : 'bg-purple-600/95 text-white'
-                ]"
-                :title="(photo.is_burst_best || photo.is_subject_best) ? '推荐最佳代表帧 (Best Shot)' : `分组 ${photo.burst_group_id || photo.subject_group_id}`"
+                v-if="s.rejectedCount > 0"
+                class="text-[10px] font-mono text-rose-300 bg-rose-500/15 border border-rose-500/25 px-1.5 py-0.5 rounded shrink-0 inline-flex items-center gap-0.5"
               >
-                <span>{{ (photo.is_burst_best || photo.is_subject_best) ? '★ BEST' : (photo.burst_group_id ? 'BURST' : 'SUBJ') }}</span>
-              </span>
-
-              <!-- 严格重复帧警示 -->
-              <span
-                v-if="photo.is_duplicate"
-                class="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-rose-600/90 text-white shadow-sm"
-                title="与前帧内容极度雷同/重复"
-              >
-                DUP
+                <X class="w-2.5 h-2.5 stroke-[3]" />
+                <span>{{ s.rejectedCount }}</span>
               </span>
             </div>
 
-            <!-- 右侧操作栏: 折叠展开控件 + 留优汰次 + 留用旗标 -->
-            <div class="flex items-center space-x-1">
-              <!-- 折叠展开按钮 -->
+            <div class="flex items-center gap-1.5 shrink-0" @click.stop>
               <button
-                v-if="getGroupSummary(photo)"
-                @click.stop="store.toggleGroupExpanded(getGroupSummary(photo)!.gid)"
-                :class="[
-                  'text-[9px] font-mono font-bold px-2 py-0.5 rounded shadow-sm flex items-center space-x-1 cursor-pointer transition-all active:scale-95',
-                  getGroupSummary(photo)!.isExpanded
-                    ? 'bg-[#222228]/90 hover:bg-[#32323A] text-purple-300 border border-purple-500/40'
-                    : 'bg-purple-600 hover:bg-purple-500 text-white'
-                ]"
-                :title="getGroupSummary(photo)!.isExpanded ? '点击折叠此组' : `该组共叠放 ${getGroupSummary(photo)!.count} 张，点击展开`"
+                @click="store.setFlagForSection(s.key, 1)"
+                class="px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[10px] font-medium cursor-pointer transition-all active:scale-95"
               >
-                <Layers class="w-2.5 h-2.5" />
-                <span>{{ getGroupSummary(photo)!.isExpanded ? '折叠' : `${getGroupSummary(photo)!.count}张` }}</span>
+                {{ t.grid.pickSection }}
               </button>
-
-              <!-- 留优汰次一键高能动作 (仅折叠状态或组代表帧展示) -->
               <button
-                v-if="getGroupSummary(photo) && !getGroupSummary(photo)!.isExpanded"
-                @click.stop="store.pickBestAndRejectRest(getGroupSummary(photo)!.gid)"
-                class="text-[9px] font-mono font-bold px-2 py-0.5 rounded bg-amber-400 hover:bg-amber-300 text-black shadow-sm cursor-pointer transition-all active:scale-95"
-                :title="`一键选优：保留最佳帧(Pick)，其余 ${getGroupSummary(photo)!.count - 1} 张全部淘汰(Reject)`"
+                @click="store.setFlagForSection(s.key, -1)"
+                class="px-2 py-0.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[10px] font-medium cursor-pointer transition-all active:scale-95"
               >
-                ★ 留优汰次
+                {{ t.grid.rejectSection }}
               </button>
-
-              <!-- 留用标记 -->
-              <div v-if="photo.flag === 1" class="bg-emerald-500 text-white rounded p-0.5 shadow-md">
-                <Check class="w-3 h-3 stroke-[3]" />
-              </div>
-            </div>
-          </div>
-
-          <!-- 卡片底部文件名与参数 -->
-          <div class="relative z-20 p-2 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/45 to-transparent">
-            <div class="truncate text-[11px] font-mono text-white/95 font-medium max-w-[65%] flex items-center space-x-1">
-              <span class="truncate">{{ photo.base_name }}</span>
-              <span
-                v-if="photo.tags && photo.tags.length > 0"
-                class="text-[9px] text-sky-300 bg-sky-500/20 px-1 rounded font-normal shrink-0 border border-sky-500/30"
-                :title="photo.tags.join(', ')"
+              <button
+                v-if="s.memberIds.length > 1"
+                @click="store.pickBestInSection(s.key)"
+                class="px-2 py-0.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/35 text-[10px] font-semibold cursor-pointer transition-all active:scale-95"
               >
-                {{ photo.tags.length }}
-              </span>
+                {{ t.grid.pickBestRest }}
+              </button>
             </div>
+          </header>
 
-            <div class="flex items-center space-x-1.5">
-              <span
-                :class="[
-                  'text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border',
-                  photo.video_file
-                    ? 'bg-purple-600/90 text-white border-purple-400/40'
-                    : 'bg-black/60 text-white/90 border-white/10'
-                ]"
-              >
-                {{ getBadgeLabel(photo) }}
-              </span>
-              <div v-if="photo.rating > 0" class="flex items-center space-x-0.5">
-                <Star
-                  v-for="s in photo.rating"
-                  :key="s"
-                  class="w-2.5 h-2.5 text-amber-400 fill-amber-400"
-                />
-              </div>
-            </div>
+          <div
+            v-if="!s.collapsed && s.photos.length > 0"
+            class="grid gap-4 mt-2.5 transition-all duration-150 ease-out"
+            :style="{
+              gridTemplateColumns: `repeat(auto-fill, minmax(${store.gridItemSize}px, 1fr))`,
+            }"
+          >
+            <GridPhotoCard
+              v-for="(photo, i) in s.photos"
+              :key="photo.id"
+              :photo="photo"
+              :index="s.startIndex + i"
+            />
           </div>
-        </div>
+        </section>
       </div>
 
       <div
-        v-if="store.filteredGroups.length === 0"
+        v-if="store.gridGroupBy === 'none' ? store.filteredGroups.length === 0 : store.gridSections.length === 0"
         class="w-full h-full flex items-center justify-center text-[#71717A] text-sm italic py-20"
       >
         {{ t.grid.noPhotos }}
@@ -340,8 +390,8 @@ const getGroupSummary = (photo: PhotoGroup) => {
       </div>
 
       <!-- 中间操作提示 -->
-      <div class="hidden md:flex items-center space-x-2 text-[11px] text-[#71717A]">
-        <span>{{ t.grid.hints }}</span>
+      <div class="hidden md:flex items-center space-x-2 text-[11px] text-[#71717A] truncate px-2">
+        <span class="truncate">{{ t.grid.hints }}</span>
       </div>
 
       <!-- 右侧网格缩放滑块与微调 -->
