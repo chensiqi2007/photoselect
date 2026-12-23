@@ -32,6 +32,7 @@ tsconfig.tsbuildinfo
 # 3. Tauri & Rust 编译产物 (Tauri & Rust Build Outputs)
 # ------------------------------------------------------------------------------
 src-tauri/target/
+src-tauri/gen/
 target/
 **/*.rs.bk
 Cargo.lock.bak
@@ -73,8 +74,9 @@ release/
 *.apk
 *.aab
 
-# MSIX 打包临时暂存目录
+# MSIX 打包临时暂存目录与旧版生成清单
 msix/staging/
+msix/AppxManifest.xml
 
 # ------------------------------------------------------------------------------
 # 5. 证书、私钥与敏感配置 (Certificates, Keys & Security)

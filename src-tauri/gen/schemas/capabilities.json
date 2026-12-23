@@ -1,1 +1,0 @@
-{"default":{"identifier":"default","description":"Default permissions for PhotoSelect Desktop","local":true,"windows":["main"],"webviews":["main"],"permissions":["core:default","core:webview:allow-set-webview-zoom","shell:default","dialog:default","fs:default"]}}
