@@ -200,8 +200,8 @@ const getGroupSummary = (photo: PhotoGroup) => {
     </div>
 
     <!-- 卡片底部文件名与参数 -->
-    <div class="relative z-20 p-2 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/45 to-transparent">
-      <div class="truncate text-[11px] font-mono text-white/95 font-medium max-w-[65%] flex items-center space-x-1">
+    <div class="relative z-20 p-2 flex items-center justify-between gap-1 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
+      <div class="truncate text-[11px] font-mono text-white/95 font-medium max-w-[56%] flex items-center space-x-1">
         <span class="truncate">{{ photo.base_name }}</span>
         <span
           v-if="photo.tags && photo.tags.length > 0"
@@ -212,7 +212,31 @@ const getGroupSummary = (photo: PhotoGroup) => {
         </span>
       </div>
 
-      <div class="flex items-center space-x-1.5">
+      <div class="flex items-center space-x-1">
+        <!-- 鼠标悬停快速留用/淘汰按钮 -->
+        <div class="hidden group-hover:flex items-center space-x-1 mr-0.5">
+          <button
+            @click.stop="store.setFlagForPhoto(photo, photo.flag === 1 ? 0 : 1)"
+            class="p-1 rounded-md backdrop-blur-sm border transition-all cursor-pointer active:scale-90"
+            :class="photo.flag === 1
+              ? 'bg-[#30D158] border-[#30D158] text-white'
+              : 'bg-black/60 border-white/15 text-white/85 hover:bg-[#30D158]/90 hover:border-[#30D158]'"
+            title="留用 / 取消留用 [P]"
+          >
+            <Check class="w-2.5 h-2.5 stroke-[3]" />
+          </button>
+          <button
+            @click.stop="store.setFlagForPhoto(photo, photo.flag === -1 ? 0 : -1)"
+            class="p-1 rounded-md backdrop-blur-sm border transition-all cursor-pointer active:scale-90"
+            :class="photo.flag === -1
+              ? 'bg-[#FF453A] border-[#FF453A] text-white'
+              : 'bg-black/60 border-white/15 text-white/85 hover:bg-[#FF453A]/90 hover:border-[#FF453A]'"
+            title="淘汰 / 取消淘汰 [X]"
+          >
+            <X class="w-2.5 h-2.5 stroke-[3]" />
+          </button>
+        </div>
+
         <span
           :class="[
             'text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border',

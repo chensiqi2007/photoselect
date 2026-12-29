@@ -11,11 +11,12 @@ export function useHotkeys() {
 
   const handleKeyDown = (e: KeyboardEvent) => {
     // 弹窗状态下响应 Escape 退出，屏蔽其他全局照片快捷键
-    if (store.settingsModalOpen || store.exportDrawerOpen) {
+    if (store.settingsModalOpen || store.exportDrawerOpen || store.networkModalOpen) {
       if (e.key === "Escape") {
         e.preventDefault();
         store.settingsModalOpen = false;
         store.exportDrawerOpen = false;
+        store.closeNetworkModal();
       }
       return;
     }

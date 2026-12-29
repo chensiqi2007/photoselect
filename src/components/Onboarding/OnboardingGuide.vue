@@ -5,12 +5,14 @@ import {
   Keyboard,
   Eye,
   Users,
-  Layers,
+  Cpu,
   Download,
   ChevronLeft,
   ChevronRight,
   X,
   Sparkles,
+  CheckCircle2,
+  ArrowUpRight,
 } from "lucide-vue-next";
 import { usePhotoStore } from "../../stores/photoStore";
 
@@ -24,6 +26,7 @@ interface GuideStep {
   icon: any;
   accentBg: string;
   accentText: string;
+  showModelChoice?: boolean;
 }
 
 const steps: GuideStep[] = [
@@ -48,17 +51,17 @@ const steps: GuideStep[] = [
     tips: [
       { key: "P / X / U", text: "留用 (Pick) / 淘汰 (Reject) / 取消标记" },
       { key: "1 - 5 / 0", text: "评定 1–5 星或清零星级" },
-      { key: "← / →", text: "切换上一张 / 下一张，底部胶片栏支持鼠标滚轮与侧滚轮" },
+      { key: "← / →", text: "切换上一张 / 下一张，底部胶片栏支持滚轮与双指滑动" },
     ],
     icon: Keyboard,
     accentBg: "bg-[#30D158]/15 border-[#30D158]/30",
     accentText: "text-[#30D158]",
   },
   {
-    title: "WebGL 2.0 锐度 & 人眼对焦",
-    subtitle: "100% 原生像素放大、峰值对焦与双眼特写",
+    title: "高精度人眼对焦 & 竖拍校正",
+    subtitle: "96×96 多尺度光学神经网 · 远景滑窗 + 局部精修",
     description:
-      "主视口基于 WebGL 2.0 硬件加速渲染。可随时开启右上角「峰值对焦」看清合焦边缘，或开启「人眼追踪」自动裁切人物双眼特写并评估锐度。",
+      "升级版 EyeMicroFocusNet v2.1 配合 EXIF 竖拍方向自动校正与 YuNet 2×2 重叠滑窗，精准定位双眼特写并可靠区分合焦锐利与轻微跑焦。",
     tips: [
       { key: "双击 / Z", text: "瞬时切换 100% 原生像素锐度检视" },
       { text: "点击人眼特写小卡，主画面自动精准居中吸附至对应眼部" },
@@ -69,37 +72,36 @@ const steps: GuideStep[] = [
   },
   {
     title: "连拍聚合 & 按人找图",
-    subtitle: "AI 端侧识别人物聚类，一键留优汰次",
+    subtitle: "SFace 五点仿射对齐，歪头/侧脸聚类更准",
     description:
-      "右侧检视面板集成「高速连拍聚合」、「同主体去重」与「人物聚类 (按人找图)」。点击「识别人物」即可在本地生成人物头像列表，点击头像一键筛选该人物的所有照片。",
+      "右侧检视面板集成「高速连拍聚合」、「同主体去重」与「人物聚类」。本地生成人物头像列表，一键筛选该人物的所有照片。",
     tips: [
-      { text: "默认优先调度 DirectML GPU / NPU 加速，可在设置中实时切换算力后端" },
-      { text: "连拍组支持一键「保留最佳帧并淘汰其余」" },
+      { text: "自动优先调度 DirectML GPU / Intel NPU 加速，也可随时在设置切换" },
+      { text: "对比模式下按住 Ctrl/Cmd 点击第二张即可双图同步缩放对比（S 互换）" },
     ],
     icon: Users,
     accentBg: "bg-[#BF5AF2]/15 border-[#BF5AF2]/30",
     accentText: "text-[#BF5AF2]",
   },
   {
-    title: "多视图对比与分组折叠",
-    subtitle: "单图精看 · 网格总览 · 双图对比 · 3D 分组折叠",
+    title: "双模型 AI 选片（按需开启）",
+    subtitle: "内置极速小模型默认就绪 · 增强大模型自由选装",
     description:
-      "顶部中央分段控件支持一键切换视图。选中基准图后按住 Ctrl/Cmd 点击第二张图即可进入双图同步缩放对比，或开启「分组折叠」把连拍叠成一张卡片。",
-    tips: [
-      { key: "E / G / C", text: "切换 单图 / 网格 / 双图对比 模式" },
-      { key: "S", text: "对比模式下快速左右互换 A / B 照片" },
-    ],
-    icon: Layers,
+      "软件默认内置轻量化小模型，开箱即用、零联网、零额外占用；如需深度构图/表情判断与中文选片理由，可随时前往设置下载本地 Qwen 或 Gemma 增强模型。",
+    tips: [],
+    icon: Cpu,
     accentBg: "bg-[#FF9F0A]/15 border-[#FF9F0A]/30",
     accentText: "text-[#FF9F0A]",
+    showModelChoice: true,
   },
   {
     title: "无损流转导出 & XMP 同步",
     subtitle: "看 JPG 筛选，导出同名 RAW，无缝衔接 Lightroom",
     description:
-      "初筛完成后点击右上角蓝色「导出」按钮，支持仅导出同名 RAW、RAW+JPG 双导出或按视频/照片分目录归类，并支持生成 Adobe Lightroom Classic 标准 .xmp 侧车文件。",
+      "初筛完成后点击右上角蓝色「导出」按钮，支持仅导出同名 RAW、RAW+JPG 双导出或按视频/照片分目录归类，并支持生成标准 .xmp 侧车文件。",
     tips: [
-      { key: "?", text: "随时点击顶部工具栏右上角问号按钮可重新打开本引导" },
+      { key: "?", text: "随时点击顶部工具栏右上角问号按钮可重新打开本向导" },
+      { text: "系统设置「关于」中可随时查看当前版本更新亮点" },
     ],
     icon: Download,
     accentBg: "bg-[#0A84FF]/15 border-[#0A84FF]/30",
@@ -110,6 +112,7 @@ const steps: GuideStep[] = [
 const currentStep = computed(() => steps[store.onboardingStep] || steps[0]);
 const isFirst = computed(() => store.onboardingStep === 0);
 const isLast = computed(() => store.onboardingStep >= steps.length - 1);
+const progressPct = computed(() => ((store.onboardingStep + 1) / steps.length) * 100);
 
 const prevStep = () => {
   if (!isFirst.value) store.onboardingStep -= 1;
@@ -121,6 +124,11 @@ const nextStep = () => {
   } else {
     store.onboardingStep += 1;
   }
+};
+
+const goDownloadEnhanced = () => {
+  store.completeOnboarding();
+  store.openSettingsSection("dual-model");
 };
 
 const handleKeydown = (e: KeyboardEvent) => {
@@ -159,9 +167,17 @@ onUnmounted(() => {
           : 'bg-[#1C1C1E]/92 backdrop-blur-2xl backdrop-saturate-150 border-white/[0.12] text-[#F5F5F7] shadow-[0_24px_64px_rgba(0,0,0,0.65)]'
       "
     >
+      <!-- 顶部细进度条 -->
+      <div class="h-0.5 w-full" :class="store.theme === 'light' ? 'bg-black/[0.05]' : 'bg-white/[0.06]'">
+        <div
+          class="h-full bg-[#0A84FF] transition-all duration-300"
+          :style="{ width: `${progressPct}%` }"
+        ></div>
+      </div>
+
       <!-- 顶部栏：徽章 + 步数 + 关闭 -->
       <div
-        class="px-6 pt-5 pb-3 flex items-center justify-between border-b"
+        class="px-6 pt-4 pb-3 flex items-center justify-between border-b"
         :class="store.theme === 'light' ? 'border-black/[0.06]' : 'border-white/[0.07]'"
       >
         <div class="flex items-center space-x-2">
@@ -214,8 +230,61 @@ onUnmounted(() => {
           {{ currentStep.description }}
         </p>
 
+        <!-- 双模型选择卡片（仅在第 5 步显示） -->
+        <div v-if="currentStep.showModelChoice" class="grid grid-cols-1 gap-2.5">
+          <div
+            class="p-3.5 rounded-2xl border flex items-start justify-between gap-3"
+            :class="
+              store.theme === 'light'
+                ? 'bg-emerald-50/80 border-emerald-200'
+                : 'bg-emerald-500/10 border-emerald-500/30'
+            "
+          >
+            <div class="min-w-0">
+              <div class="flex items-center space-x-1.5">
+                <CheckCircle2 class="w-3.5 h-3.5 text-emerald-400" />
+                <span class="text-xs font-semibold">内置轻量小模型（已就绪）</span>
+              </div>
+              <p
+                class="text-[11px] mt-1 leading-relaxed"
+                :class="store.theme === 'light' ? 'text-emerald-900/75' : 'text-[#AEAEB2]'"
+              >
+                YuNet + EyeMicroFocusNet v2.1 + SFace，0.4–2ms 离线运行，无需下载即可完整使用。
+              </p>
+            </div>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 flex-shrink-0">
+              默认
+            </span>
+          </div>
+
+          <button
+            @click="goDownloadEnhanced"
+            class="p-3.5 rounded-2xl border flex items-start justify-between gap-3 text-left transition-all cursor-pointer group"
+            :class="
+              store.theme === 'light'
+                ? 'bg-purple-50/70 hover:bg-purple-50 border-purple-200'
+                : 'bg-purple-500/10 hover:bg-purple-500/15 border-purple-500/30'
+            "
+          >
+            <div class="min-w-0">
+              <div class="flex items-center space-x-1.5">
+                <Cpu class="w-3.5 h-3.5 text-purple-400" />
+                <span class="text-xs font-semibold">按需下载增强大模型（Qwen / Gemma）</span>
+              </div>
+              <p
+                class="text-[11px] mt-1 leading-relaxed"
+                :class="store.theme === 'light' ? 'text-purple-900/75' : 'text-[#AEAEB2]'"
+              >
+                通过本地 Ollama 下载 ~3.2 GB 视觉小模型，与内置 ONNX 锐度融合做美学选片。
+              </p>
+            </div>
+            <ArrowUpRight class="w-4 h-4 text-purple-400 flex-shrink-0 mt-0.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          </button>
+        </div>
+
         <!-- 快捷技巧卡片 -->
         <div
+          v-else-if="currentStep.tips.length"
           class="rounded-2xl p-3.5 space-y-2 border"
           :class="
             store.theme === 'light'

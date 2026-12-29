@@ -274,3 +274,82 @@ html.theme-light ::-webkit-scrollbar-thumb {
 html.theme-light ::-webkit-scrollbar-thumb:hover {
   background: #8E8E93;
 }
+
+/* 白昼模式：现代 Apple Sequoia 暗房色板适配 */
+html.theme-light .bg-\[\#141416\],
+html.theme-light .bg-\[\#141416\]\/90 {
+  background-color: rgba(242, 242, 247, 0.94) !important;
+}
+
+html.theme-light .bg-\[\#16161A\],
+html.theme-light .bg-\[\#161618\] {
+  background-color: #FFFFFF !important;
+}
+
+html.theme-light .bg-\[\#18181A\]\/90,
+html.theme-light .bg-\[\#18181C\] {
+  background-color: rgba(248, 248, 250, 0.94) !important;
+}
+
+html.theme-light .bg-\[\#1C1C1E\],
+html.theme-light .bg-\[\#1C1C1E\]\/85,
+html.theme-light .bg-\[\#1C1C20\]\/95,
+html.theme-light .bg-\[\#1C1C22\] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+}
+
+html.theme-light .bg-\[\#22222A\] {
+  background-color: #E5E5EA !important;
+}
+
+html.theme-light .bg-\[\#121214\] {
+  background-color: #EFEFF4 !important;
+}
+
+html.theme-light .border-white\/\[0\.06\],
+html.theme-light .border-white\/\[0\.07\],
+html.theme-light .border-white\/\[0\.08\],
+html.theme-light .border-white\/\[0\.1\],
+html.theme-light .border-white\/\[0\.12\],
+html.theme-light .border-white\/\[0\.14\],
+html.theme-light .border-\[\#26262C\] {
+  border-color: rgba(0, 0, 0, 0.09) !important;
+}
+
+html.theme-light .text-\[\#F5F5F7\],
+html.theme-light .text-\[\#F4F4F5\],
+html.theme-light .text-\[\#E5E5EA\],
+html.theme-light .text-\[\#E4E4E8\],
+html.theme-light .text-\[\#D1D1D6\] {
+  color: #1C1C1E !important;
+}
+
+html.theme-light .text-\[\#98989D\],
+html.theme-light .text-\[\#8E8E93\],
+html.theme-light .text-\[\#8E8E98\],
+html.theme-light .text-\[\#A1A1AA\],
+html.theme-light .text-\[\#71717A\] {
+  color: #636366 !important;
+}
+
+html.theme-light .bg-white\/\[0\.04\],
+html.theme-light .bg-white\/\[0\.05\],
+html.theme-light .bg-white\/\[0\.06\],
+html.theme-light .bg-white\/\[0\.07\],
+html.theme-light .bg-white\/\[0\.08\],
+html.theme-light .bg-white\/\[0\.12\] {
+  background-color: rgba(0, 0, 0, 0.05) !important;
+}
+
+/* 保留图片/视频卡片遮罩内的白字对比度 */
+html.theme-light .group [class*="bg-gradient-to-"] {
+  color: #FFFFFF !important;
+}
+
+/* 键盘焦点可见性统一规范 */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.55);
+}

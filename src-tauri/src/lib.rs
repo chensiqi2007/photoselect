@@ -4,6 +4,7 @@ pub mod burst;
 pub mod decoder;
 pub mod exporter;
 pub mod models;
+pub mod network;
 pub mod npu_engine;
 pub mod protocol;
 pub mod scanner;
@@ -31,9 +32,84 @@ fn save_ai_selection_settings(
     model: String,
     api_key: Option<String>,
     clear_api_key: bool,
+    dual_model_fusion: Option<bool>,
+    vram_profile: Option<String>,
+    eye_model_tier: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<ai_selection::AiSelectionSettings, String> {
-    ai_selection::save_settings(&state.db, enabled, &base_url, &model, api_key.as_deref(), clear_api_key)
+    ai_selection::save_settings(
+        &state.db,
+        enabled,
+        &base_url,
+        &model,
+        api_key.as_deref(),
+        clear_api_key,
+        dual_model_fusion,
+        vram_profile.as_deref(),
+        eye_model_tier.as_deref(),
+    )
+    .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn create_specialized_vlm_profile(
+    base_model_tag: String,
+    vram_profile: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    ai_selection::create_specialized_vlm_profile(
+        &state.db,
+        &base_model_tag,
+        vram_profile.as_deref(),
+    )
+    .await
+    .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+fn set_eye_model_tier(
+    tier: String,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let parsed = npu_engine::EyeModelTier::from_str_opt(Some(&tier));
+    state
+        .db
+        .set_app_settings(&[("eye_model_tier", parsed.as_str())])
+        .map_err(|e| format!("保存人眼模型档位失败: {e}"))?;
+    npu_engine::set_active_eye_model_tier(parsed);
+    Ok(serde_json::json!({
+        "eyeModelTier": parsed.as_str(),
+        "eyeProAvailable": npu_engine::is_eye_pro_available(),
+    }))
+}
+
+#[tauri::command]
+async fn probe_local_vlm_status(
+    state: State<'_, AppState>,
+) -> Result<ai_selection::LocalVlmStatus, String> {
+    ai_selection::probe_local_vlm_status(&state.db)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn pull_enhanced_model(
+    model_tag: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    ai_selection::pull_enhanced_model(&state.db, &app, &model_tag)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn delete_enhanced_model(
+    model_tag: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    ai_selection::delete_enhanced_model(&state.db, &model_tag)
+        .await
         .map_err(|error| format!("{error:#}"))
 }
 
@@ -140,11 +216,22 @@ fn check_mount_points() -> Result<Vec<String>, String> {
     #[cfg(target_os = "linux")]
     {
         let user = std::env::var("USER").unwrap_or_default();
-        let possible_roots = [
+        let mut possible_roots = vec![
             format!("/run/media/{}", user),
             format!("/media/{}", user),
             "/mnt".to_string(),
         ];
+        if let Ok(uid) = std::fs::read_to_string("/proc/self/status").map(|s| {
+            s.lines()
+                .find(|l| l.starts_with("Uid:"))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .unwrap_or("")
+                .to_string()
+        }) {
+            if !uid.is_empty() {
+                possible_roots.push(format!("/run/user/{}/gvfs", uid));
+            }
+        }
 
         for root in &possible_roots {
             let p = Path::new(root);
@@ -372,7 +459,7 @@ async fn cluster_faces_by_person(
     tokio::task::spawn_blocking(move || {
         let chosen = compute_backend.or(saved_backend);
         let backend = npu_engine::ComputeBackend::from_str_opt(chosen.as_deref());
-        let th = threshold.unwrap_or(0.42);
+        let th = threshold.unwrap_or(0.50);
         let (clusters, telemetry) =
             npu_engine::NpuEngine::cluster_faces_by_person(&mut photos, th, backend);
         Ok((photos, clusters, telemetry))
@@ -685,6 +772,81 @@ fn set_person_alias(
 }
 
 // =========================================================================
+// 本地网络设备 / NAS (SMB / UNC / 挂载目录 / 局域网发现)
+// =========================================================================
+
+#[tauri::command]
+fn get_local_subnet() -> Result<network::LocalSubnetInfo, String> {
+    network::detect_local_subnet().map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn discover_lan_nas_devices(
+    subnet_prefix: Option<String>,
+) -> Result<Vec<network::DiscoveredNas>, String> {
+    network::discover_lan_nas_devices(subnet_prefix)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn list_network_shares(host: String) -> Result<Vec<network::NetworkShareInfo>, String> {
+    tokio::task::spawn_blocking(move || {
+        network::list_network_shares(&host).map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn list_network_devices(state: State<'_, AppState>) -> Result<Vec<network::NetworkDevice>, String> {
+    network::list_network_devices(&state.db).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn save_network_device(
+    input: network::SaveNetworkDeviceInput,
+    state: State<'_, AppState>,
+) -> Result<network::NetworkDevice, String> {
+    network::save_network_device(&state.db, input).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+fn delete_network_device(
+    device_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<network::NetworkDevice>, String> {
+    network::delete_network_device(&state.db, &device_id).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn connect_network_device(
+    device_id: Option<String>,
+    host: String,
+    share: Option<String>,
+    custom_path: Option<String>,
+    username: Option<String>,
+    password: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<network::NetworkConnectionResult, String> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        network::connect_network_device(
+            &db,
+            device_id.as_deref(),
+            &host,
+            share.as_deref().unwrap_or(""),
+            custom_path.as_deref(),
+            username.as_deref(),
+            password.as_deref(),
+        )
+        .map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// =========================================================================
 // Tauri 2.0 入口与生命周期构建器
 // =========================================================================
 
@@ -728,6 +890,11 @@ pub fn run() {
             write_photo_xmp,
             get_ai_selection_settings,
             save_ai_selection_settings,
+            create_specialized_vlm_profile,
+            set_eye_model_tier,
+            probe_local_vlm_status,
+            pull_enhanced_model,
+            delete_enhanced_model,
             test_ai_connection,
             start_ai_selection,
             move_photos_to_trash,
@@ -737,6 +904,13 @@ pub fn run() {
             set_external_editor,
             get_person_aliases,
             set_person_alias,
+            get_local_subnet,
+            discover_lan_nas_devices,
+            list_network_shares,
+            list_network_devices,
+            save_network_device,
+            delete_network_device,
+            connect_network_device,
         ])
         .run(tauri::generate_context!())
         .expect("PhotoSelect Desktop 运行时启动异常");

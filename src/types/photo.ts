@@ -137,7 +137,7 @@ export interface FilterState {
   search_query?: string;           // 全局关键词搜索 (文件名/标签/相机/镜头/人物)
   sort_by?: "name" | "capture_time" | "rating" | "sharpness" | "file_size";
   sort_order?: "asc" | "desc";
-  smart_collection: "all" | "picked" | "rejected" | "unflagged" | "five_star" | "videos";
+  smart_collection: "all" | "best" | "picked" | "rejected" | "unflagged" | "five_star" | "videos";
 }
 
 export type ExportOp = "copy" | "move";
@@ -229,5 +229,56 @@ export interface SubjectCluster {
   start_time: string | null;
   end_time: string | null;
   time_span_secs: number;
+}
+
+export interface NetworkDevice {
+  id: string;
+  name: string;
+  host: string;
+  share: string;
+  path: string;
+  username: string;
+  hasPassword: boolean;
+  protocol: "smb" | "mount" | string;
+  lastConnectedAt: string | null;
+}
+
+export interface SaveNetworkDeviceInput {
+  id?: string | null;
+  name: string;
+  host: string;
+  share?: string | null;
+  customPath?: string | null;
+  username?: string | null;
+  password?: string | null;
+  clearPassword?: boolean;
+  protocol?: "smb" | "mount";
+}
+
+export interface DiscoveredNas {
+  ip: string;
+  port: number;
+  latencyMs: number;
+  suggestedPath: string;
+  label: string;
+}
+
+export interface LocalSubnetInfo {
+  localIp: string;
+  prefix: string;
+}
+
+export interface NetworkShareInfo {
+  name: string;
+  path: string;
+  comment: string;
+}
+
+export interface NetworkConnectionResult {
+  ok: boolean;
+  accessible: boolean;
+  path: string;
+  message: string;
+  sampleEntries: string[];
 }
 

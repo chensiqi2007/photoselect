@@ -73,8 +73,14 @@ const colorClassMap: Record<string, string> = {
     >
       <div class="flex items-center space-x-2.5">
         <span class="text-[#71717A]">序列:</span>
-        <span class="font-bold text-[#F4F4F5]">
+        <span class="font-bold text-[#F4F4F5] tabular-nums">
           {{ store.filteredGroups.length > 0 ? store.selectedIndex + 1 : 0 }} / {{ store.filteredGroups.length }}
+        </span>
+        <span
+          v-if="store.hasActiveFilters && store.groups.length > 0"
+          class="px-1.5 py-0.2 rounded-full bg-[#0A84FF]/15 text-[#64D2FF] text-[10px] tabular-nums"
+        >
+          总计 {{ store.groups.length }}
         </span>
         <span v-if="store.currentPhoto" class="text-white/30">|</span>
         <span v-if="store.currentPhoto" class="text-[#F4F4F5] font-semibold truncate max-w-[240px]">

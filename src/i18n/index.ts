@@ -23,8 +23,10 @@ export interface Translations {
   };
   sidebar: {
     storageDrives: string;
+    networkDevices: string;
     smartCollections: string;
     allPhotos: string;
+    bestShots: string;
     videos: string;
     picked: string;
     fiveStar: string;
@@ -70,6 +72,9 @@ export interface Translations {
     runBurstCluster: string;
     runSimilarity: string;
     sectionHints: string;
+    pickAllBest: string;
+    pickingAllBest: string;
+    pickAllBestTip: string;
   };
   compare: {
     refPhoto: string;
@@ -207,6 +212,39 @@ export interface Translations {
     settingsEyeAf: string;
     settingsEyeAfDesc: string;
   };
+  network: {
+    addTitle: string;
+    editTitle: string;
+    subtitle: string;
+    connectCta: string;
+    lanDiscovery: string;
+    scanLan: string;
+    scanning: string;
+    scanHint: string;
+    listShares: string;
+    loadingShares: string;
+    noPublicShares: string;
+    useDevice: string;
+    deviceName: string;
+    deviceNamePlaceholder: string;
+    host: string;
+    shareName: string;
+    customPath: string;
+    username: string;
+    password: string;
+    optional: string;
+    passwordSavedHint: string;
+    passwordSavedPlaceholder: string;
+    clearSavedPassword: string;
+    detectedSubdirs: string;
+    hostOrPathRequired: string;
+    testConnection: string;
+    save: string;
+    saveAndOpen: string;
+    delete: string;
+    savedToast: string;
+    connectedToast: string;
+  };
 }
 
 const zhCN: Translations = {
@@ -251,8 +289,10 @@ const zhCN: Translations = {
   },
   sidebar: {
     storageDrives: "存储介质 / 读卡器",
+    networkDevices: "网络设备 / NAS",
     smartCollections: "智能分类视图",
     allPhotos: "全部照片",
+    bestShots: "最佳精选 (Best)",
     videos: "视频媒体",
     picked: "已留用 (Picked)",
     fiveStar: "五星精选",
@@ -298,6 +338,9 @@ const zhCN: Translations = {
     runBurstCluster: "连拍聚合",
     runSimilarity: "同主体分析",
     sectionHints: "[ ] 跳组 · H 折叠",
+    pickAllBest: "★ 一键筛出最佳",
+    pickingAllBest: "筛选中...",
+    pickAllBestTip: "自动分析连拍/同主体（若尚未分析），将每组最佳帧标为留用、其余标为淘汰并切换至最佳精选视图（支持 Ctrl+Z 撤销）",
   },
   compare: {
     refPhoto: "图 A (参考)",
@@ -370,7 +413,7 @@ const zhCN: Translations = {
     uiScaleDesc: "自适应 High-DPI 高分屏，支持 100%、125%、150%、200% 页面与字体比例缩放",
     about: "关于 PhotoSelect Desktop",
     version: "版本",
-    engineDesc: "Zero-Import 零导入纯原生相机 RAW+JPG 极速选片平台 v1.4.0。全新搭载高速连拍聚合、感知哈希严格去重与同主体分组折叠视图，支持 XMP 生态级双向同步、100%~200% High-DPI 缩放与 AI 智能选片。",
+    engineDesc: "Zero-Import 零导入纯原生相机 RAW+JPG 极速选片平台 v1.5.0。全新升级双模型 Pro 增强 AI 选片引擎（EyeFocusPro + CullingPro 多任务模型）、YuNet+SFace 抗漂移人物聚类、4GB+ 显存本地 VLM 融合与 AES-256-GCM 商业加密模型容器。",
     close: "完成",
     aiTitle: "AI 选图服务",
     aiEnabled: "启用视觉 AI 选图",
@@ -413,6 +456,39 @@ const zhCN: Translations = {
     lockOnTip: "点击任意眼部特写，视口将以 100% 原始像素丝滑吸附居中至该人眼",
     settingsEyeAf: "自动人眼识别与对焦质检",
     settingsEyeAfDesc: "自动扫描画面中的人脸、双眼焦点锐度与闭眼神态，并在特写面板中呈现 100% 裁切",
+  },
+  network: {
+    addTitle: "添加网络设备 / NAS",
+    editTitle: "管理网络设备 / NAS",
+    subtitle: "支持 SMB / Windows 共享目录、Linux 挂载路径及局域网自动发现，密码安全存入系统凭据库",
+    connectCta: "连接 NAS / 共享目录",
+    lanDiscovery: "局域网自动发现 (SMB 445)",
+    scanLan: "扫描局域网",
+    scanning: "扫描中...",
+    scanHint: "点击扫描局域网内开启 SMB 共享的 NAS 或电脑设备（如群晖、威联通、飞牛 OS 等）。",
+    listShares: "查看共享",
+    loadingShares: "正在枚举共享目录:",
+    noPublicShares: "未获取到公开共享目录，可直接手动填写共享名或挂载路径。",
+    useDevice: "填入",
+    deviceName: "显示名称",
+    deviceNamePlaceholder: "如: 家里群晖 NAS",
+    host: "主机 IP / 域名",
+    shareName: "共享目录名（可选）",
+    customPath: "完整 / 挂载路径（可选）",
+    username: "用户名",
+    password: "密码",
+    optional: "可选（游客/已认证可留空）",
+    passwordSavedHint: "密码已安全保存在系统凭据库",
+    passwordSavedPlaceholder: "已保存至系统凭据库，留空保留",
+    clearSavedPassword: "清除已保存的密码",
+    detectedSubdirs: "已检测到子目录（点击快速定位）：",
+    hostOrPathRequired: "请至少填写主机 IP/域名 或 完整/挂载路径",
+    testConnection: "测试连通性",
+    save: "保存",
+    saveAndOpen: "保存并打开",
+    delete: "删除设备",
+    savedToast: "已保存网络设备",
+    connectedToast: "已连接",
   },
 };
 
@@ -458,8 +534,10 @@ const zhTW: Translations = {
   },
   sidebar: {
     storageDrives: "存儲介質 / 讀卡器",
+    networkDevices: "網路裝置 / NAS",
     smartCollections: "智慧分類檢視",
     allPhotos: "全部照片",
+    bestShots: "最佳精選 (Best)",
     videos: "影片媒體",
     picked: "已留用 (Picked)",
     fiveStar: "五星精選",
@@ -505,6 +583,9 @@ const zhTW: Translations = {
     runBurstCluster: "連拍聚合",
     runSimilarity: "同主體分析",
     sectionHints: "[ ] 跳組 · H 折疊",
+    pickAllBest: "★ 一鍵篩出最佳",
+    pickingAllBest: "篩選中...",
+    pickAllBestTip: "自動分析連拍/同主體（若尚未分析），將每組最佳幀標為留用、其餘標為淘汰並切換至最佳精選檢視（支援 Ctrl+Z 撤銷）",
   },
   compare: {
     refPhoto: "圖 A (參考)",
@@ -577,7 +658,7 @@ const zhTW: Translations = {
     uiScaleDesc: "自適應 High-DPI 高解析度螢幕，支援 100%、125%、150%、200% 介面與字型比例縮放",
     about: "關於 PhotoSelect Desktop",
     version: "版本",
-    engineDesc: "Zero-Import 零導入純原生相機 RAW+JPG 極速選片平台 v1.4.0。全新搭載高速連拍聚合、感知雜湊嚴格去重與同主體分組折疊檢視，支援 XMP 生態級雙向同步、100%~200% High-DPI 縮放與 AI 智慧選片。",
+    engineDesc: "Zero-Import 零導入純原生相機 RAW+JPG 極速選片平台 v1.5.0。全新升級雙模型 Pro 增強 AI 選片引擎（EyeFocusPro + CullingPro 多任務模型）、YuNet+SFace 抗漂移人物聚類、4GB+ 顯存本地 VLM 融合與 AES-256-GCM 商業加密模型容器。",
     close: "完成",
     aiTitle: "AI 選圖服務",
     aiEnabled: "啟用視覺 AI 選圖",
@@ -620,6 +701,39 @@ const zhTW: Translations = {
     lockOnTip: "點擊任意眼部特寫，視口將以 100% 原始像素絲滑吸附居中至該人眼",
     settingsEyeAf: "自動人眼辨識與對焦質檢",
     settingsEyeAfDesc: "自動掃描畫面中的人臉、雙眼焦點銳度與閉眼神態，並在特寫面板中呈現 100% 裁切",
+  },
+  network: {
+    addTitle: "新增網路裝置 / NAS",
+    editTitle: "管理網路裝置 / NAS",
+    subtitle: "支援 SMB / Windows 共用目錄、Linux 掛載路徑與區域網路自動探索，密碼安全儲存於系統憑證庫",
+    connectCta: "連接 NAS / 共用目錄",
+    lanDiscovery: "區域網路自動探索 (SMB 445)",
+    scanLan: "掃描區域網路",
+    scanning: "掃描中...",
+    scanHint: "點擊掃描區域網路內開啟 SMB 共用的 NAS 或電腦裝置。",
+    listShares: "檢視共用",
+    loadingShares: "正在列舉共用目錄:",
+    noPublicShares: "未取得公開共用目錄，可直接手動填寫共用名稱或掛載路徑。",
+    useDevice: "填入",
+    deviceName: "顯示名稱",
+    deviceNamePlaceholder: "如: 家裡群暉 NAS",
+    host: "主機 IP / 網域",
+    shareName: "共用目錄名（選填）",
+    customPath: "完整 / 掛載路徑（選填）",
+    username: "使用者名稱",
+    password: "密碼",
+    optional: "選填（訪客/已驗證可留空）",
+    passwordSavedHint: "密碼已安全儲存於系統憑證庫",
+    passwordSavedPlaceholder: "已儲存於系統憑證庫，留空保留",
+    clearSavedPassword: "清除已儲存的密碼",
+    detectedSubdirs: "已偵測到子目錄（點擊快速定位）：",
+    hostOrPathRequired: "請至少填寫主機 IP/網域 或 完整/掛載路徑",
+    testConnection: "測試連線",
+    save: "儲存",
+    saveAndOpen: "儲存並開啟",
+    delete: "刪除裝置",
+    savedToast: "已儲存網路裝置",
+    connectedToast: "已連線",
   },
 };
 
@@ -665,8 +779,10 @@ const enUS: Translations = {
   },
   sidebar: {
     storageDrives: "Storage / Card Readers",
+    networkDevices: "Network / NAS",
     smartCollections: "Smart Collections",
     allPhotos: "All Photos",
+    bestShots: "Best Shots",
     videos: "Videos",
     picked: "Picked",
     fiveStar: "5-Star Favorites",
@@ -712,6 +828,9 @@ const enUS: Translations = {
     runBurstCluster: "Cluster Bursts",
     runSimilarity: "Find Similar",
     sectionHints: "[ ] Jump · H Fold",
+    pickAllBest: "★ Pick All Best",
+    pickingAllBest: "Picking...",
+    pickAllBestTip: "Auto-clusters bursts/similar shots if needed, marks each group's best shot as Pick and the rest as Reject, then switches to Best Shots (Ctrl+Z to undo)",
   },
   compare: {
     refPhoto: "Photo A (Ref)",
@@ -784,7 +903,7 @@ const enUS: Translations = {
     uiScaleDesc: "Adaptive High-DPI display scaling, supporting 100%, 125%, 150%, and 200%",
     about: "About PhotoSelect Desktop",
     version: "Version",
-    engineDesc: "Zero-Import native RAW+JPG ultra-fast culling platform v1.4.0. Featuring burst clustering, dHash duplicate detection & subject-group folded views, bidirectional XMP keyword sync, 100%-200% High-DPI scaling, and AI-assisted culling.",
+    engineDesc: "Zero-Import native RAW+JPG ultra-fast culling platform v1.5.0. Featuring dual-model Pro AI culling (EyeFocusPro + CullingPro multi-task), anti-drift YuNet+SFace person clustering, 4GB+ VRAM local VLM fusion, and AES-256-GCM encrypted model containers.",
     close: "Done",
     aiTitle: "AI Photo Selection",
     aiEnabled: "Enable vision AI selection",
@@ -827,6 +946,39 @@ const enUS: Translations = {
     lockOnTip: "Click any eye crop to smoothly lock on and center the viewport at 100% pixel zoom",
     settingsEyeAf: "Automatic Eye Detection & Focus Inspection",
     settingsEyeAfDesc: "Automatically detect faces, eye sharpness, and blink status with 100% crop inspection loupe",
+  },
+  network: {
+    addTitle: "Add Network Device / NAS",
+    editTitle: "Manage Network Device / NAS",
+    subtitle: "Supports SMB/Windows shares, Linux mount paths & LAN discovery. Passwords are stored in your OS keychain.",
+    connectCta: "Connect NAS / Share",
+    lanDiscovery: "LAN Discovery (SMB 445)",
+    scanLan: "Scan LAN",
+    scanning: "Scanning...",
+    scanHint: "Scan your local subnet for NAS boxes or computers with SMB enabled.",
+    listShares: "List Shares",
+    loadingShares: "Listing shares on",
+    noPublicShares: "No public shares returned. Enter the share name or mount path manually.",
+    useDevice: "Use",
+    deviceName: "Display Name",
+    deviceNamePlaceholder: "e.g. Home Synology NAS",
+    host: "Host IP / Domain",
+    shareName: "Share Name (optional)",
+    customPath: "Full / Mount Path (optional)",
+    username: "Username",
+    password: "Password",
+    optional: "Optional (blank for guest/existing session)",
+    passwordSavedHint: "Password is stored securely in your OS keychain",
+    passwordSavedPlaceholder: "Saved in OS keychain (leave blank to keep)",
+    clearSavedPassword: "Clear saved password",
+    detectedSubdirs: "Subfolders detected (click to select):",
+    hostOrPathRequired: "Enter a host IP/domain or a full/mount path",
+    testConnection: "Test Connection",
+    save: "Save",
+    saveAndOpen: "Save & Open",
+    delete: "Delete",
+    savedToast: "Network device saved",
+    connectedToast: "Connected",
   },
 };
 

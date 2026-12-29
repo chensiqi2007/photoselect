@@ -21,6 +21,12 @@ pub(crate) mod ort_runtime;
 #[cfg(has_proprietary_ai)]
 #[path = "proprietary/eval_harness.rs"]
 pub(crate) mod eval_harness;
+#[cfg(has_proprietary_ai)]
+#[path = "proprietary/model_vault.rs"]
+pub(crate) mod model_vault;
+
+#[cfg(has_proprietary_ai)]
+pub use eval_harness::EvalCliOptions;
 
 #[cfg(has_proprietary_ai)]
 pub fn run_eval_cli(
@@ -29,7 +35,74 @@ pub fn run_eval_cli(
     eval_harness::run_eval_cli(manifest_path)
 }
 
+#[cfg(has_proprietary_ai)]
+pub fn run_eval_cli_with_options(
+    opts: eval_harness::EvalCliOptions,
+) -> Result<eval_harness::BaselineEvalReport, String> {
+    eval_harness::run_eval_cli_with_options(opts)
+}
+
+#[cfg(has_proprietary_ai)]
+pub fn verify_model_vault() -> Result<serde_json::Value, String> {
+    ort_runtime::verify_all_encrypted_models()
+}
+
 pub const EMBED_DIM: usize = 128;
+
+/// 人眼与选优模型档位 (Fast: 内置 366KB 小模型; Enhanced: 128x128 双头增强模型 + 高清 Best-Shot)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum EyeModelTier {
+    #[default]
+    Fast,
+    Enhanced,
+}
+
+impl EyeModelTier {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::Enhanced => "enhanced",
+        }
+    }
+
+    pub fn from_str_opt(s: Option<&str>) -> Self {
+        match s.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("enhanced") | Some("pro") => Self::Enhanced,
+            _ => Self::Fast,
+        }
+    }
+}
+
+static ACTIVE_EYE_MODEL_TIER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_active_eye_model_tier(tier: EyeModelTier) {
+    let val = match tier {
+        EyeModelTier::Fast => 0,
+        EyeModelTier::Enhanced => 1,
+    };
+    ACTIVE_EYE_MODEL_TIER.store(val, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn get_active_eye_model_tier() -> EyeModelTier {
+    if ACTIVE_EYE_MODEL_TIER.load(std::sync::atomic::Ordering::Relaxed) == 1 {
+        EyeModelTier::Enhanced
+    } else {
+        EyeModelTier::Fast
+    }
+}
+
+/// 探测增强模型 (photoselect_eye_focus_pro.onnx) 是否已就绪
+pub fn is_eye_pro_available() -> bool {
+    #[cfg(has_proprietary_ai)]
+    {
+        ort_runtime::resolve_eye_pro_model_path().is_some()
+    }
+    #[cfg(not(has_proprietary_ai))]
+    {
+        false
+    }
+}
 
 /// 用户可选的算力驱动模式 (Compute Backend Driver Mode)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -134,6 +207,12 @@ pub struct EyeNeuralScore {
     pub sharpness: u8,
     pub sharpness_label: String,
     pub diagnosis: String,
+    #[serde(default)]
+    pub is_open: Option<bool>,
+    #[serde(default)]
+    pub openness_ratio: Option<f32>,
+    #[serde(default)]
+    pub model_tier: String,
 }
 
 /// 批量人眼合焦神经评估响应 (含硬件遥测)
@@ -168,7 +247,25 @@ pub struct YunetFaceDetection {
     pub left_eye_sharpness: u8,
     pub left_eye_label: String,
     pub left_eye_diagnosis: String,
+    #[serde(default = "default_true_flag")]
+    pub right_eye_open: bool,
+    #[serde(default = "default_true_flag")]
+    pub left_eye_open: bool,
+    #[serde(default = "default_openness")]
+    pub right_eye_openness: f32,
+    #[serde(default = "default_openness")]
+    pub left_eye_openness: f32,
+    #[serde(default)]
+    pub eye_model_tier: String,
+    pub eye_box_size: f32,
     pub score: f32,
+}
+
+fn default_true_flag() -> bool {
+    true
+}
+fn default_openness() -> f32 {
+    1.0
 }
 
 pub struct NpuEngine;
@@ -287,6 +384,9 @@ impl NpuEngine {
                         sharpness: p.fallback_sharpness,
                         sharpness_label: label.to_string(),
                         diagnosis: "基础模式".to_string(),
+                        is_open: Some(p.is_open),
+                        openness_ratio: None,
+                        model_tier: "fast".to_string(),
                     }
                 })
                 .collect();
@@ -315,7 +415,7 @@ impl NpuEngine {
             else {
                 return Vec::new();
             };
-            let Ok(img) = image::load_from_memory(&bytes) else {
+            let Some(img) = ort_runtime::load_oriented_image_from_bytes(&bytes) else {
                 return Vec::new();
             };
             ort_runtime::detect_faces_yunet(&img, requested_backend)

@@ -1,6 +1,6 @@
 [package]
 name = "photoselect-desktop"
-version = "1.4.0"
+version = "1.5.0"
 default-run = "photoselect-desktop"
 description = "极速摄影选片与管理桌面应用 - Zero-Import, Millisecond RAW+JPG Culling Platform"
 authors = ["URL Time"]
@@ -43,6 +43,9 @@ keyring = "3.6"
 base64 = "0.23"
 ndarray = "0.17"
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-17", "directml", "openvino"] }
+aws-lc-rs = "1.18.2"
+sha2 = "0.10.9"
+zeroize = "1.9.1"
 
 [profile.release]
 opt-level = 3

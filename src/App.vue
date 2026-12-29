@@ -26,6 +26,8 @@ import ExportDrawer from "./components/ExportDrawer/ExportDrawer.vue";
 import SettingsModal from "./components/Settings/SettingsModal.vue";
 import AISelectionPanel from "./components/AISelection/AISelectionPanel.vue";
 import OnboardingGuide from "./components/Onboarding/OnboardingGuide.vue";
+import WhatsNewModal from "./components/Onboarding/WhatsNewModal.vue";
+import NetworkDeviceModal from "./components/Network/NetworkDeviceModal.vue";
 
 const store = usePhotoStore();
 const { t } = useI18n();
@@ -34,6 +36,7 @@ useHotkeys(); // 激活全局全键盘暗房交互状态机
 const isDragOver = ref(false);
 let unlistenDragDrop: (() => void) | null = null;
 let unlistenAiProgress: UnlistenFn | null = null;
+let unlistenEnhancedProgress: UnlistenFn | null = null;
 
 const handleSelectFolder = async () => {
   try {
@@ -62,6 +65,9 @@ onMounted(async () => {
     await store.loadAiSettings();
     unlistenAiProgress = await listen("ai-selection-progress", (event) => {
       store.consumeAiProgress(event.payload as any);
+    });
+    unlistenEnhancedProgress = await listen("enhanced-model-progress", (event) => {
+      store.consumeEnhancedModelProgress(event.payload as any);
     });
   } catch (error) {
     console.warn("AI 设置初始化失败:", error);
@@ -114,6 +120,7 @@ onUnmounted(() => {
     unlistenDragDrop();
   }
   if (unlistenAiProgress) unlistenAiProgress();
+  if (unlistenEnhancedProgress) unlistenEnhancedProgress();
 });
 </script>
 
@@ -178,7 +185,7 @@ onUnmounted(() => {
                         : 'bg-white/[0.08] border-white/[0.1] text-[#AEAEB2]'
                     ]"
                   >
-                    v1.4.0
+                    v1.4.1
                   </span>
                 </div>
 
@@ -300,6 +307,8 @@ onUnmounted(() => {
     <SettingsModal v-if="store.settingsModalOpen" />
     <AISelectionPanel v-if="store.aiSelectionPanelOpen" />
     <OnboardingGuide v-if="store.onboardingOpen" />
+    <WhatsNewModal v-if="store.whatsNewOpen" />
+    <NetworkDeviceModal v-if="store.networkModalOpen" />
 
     <!-- 全局 Apple 风格操作提示胶囊 Toast (撤销/重做/批量/回收站) -->
     <transition

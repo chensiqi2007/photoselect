@@ -16,6 +16,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Sparkles,
+  Loader2,
 } from "lucide-vue-next";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useI18n } from "../../i18n";
@@ -154,6 +155,19 @@ onUnmounted(() => {
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <!-- 一键筛出所有最佳照片 -->
+          <button
+            v-if="store.groups.length > 0"
+            @click="store.selectAllBestPhotos()"
+            :disabled="store.isPickingAllBest"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/35 text-[11px] font-semibold cursor-pointer disabled:opacity-50 transition-all whitespace-nowrap"
+            :title="t.grid.pickAllBestTip"
+          >
+            <Loader2 v-if="store.isPickingAllBest" class="w-3 h-3 animate-spin" />
+            <Sparkles v-else class="w-3 h-3" />
+            <span>{{ store.isPickingAllBest ? t.grid.pickingAllBest : t.grid.pickAllBest }}</span>
+          </button>
+
           <!-- 尚未识别人物提示与快捷按钮 -->
           <template v-if="store.gridGroupBy === 'person' && store.personClusters.length === 0 && store.groups.length > 0">
             <span class="text-[11px] text-[#8E8E93] hidden sm:inline">{{ t.grid.personNotClustered }}</span>
@@ -329,9 +343,16 @@ onUnmounted(() => {
 
       <div
         v-if="store.gridGroupBy === 'none' ? store.filteredGroups.length === 0 : store.gridSections.length === 0"
-        class="w-full h-full flex items-center justify-center text-[#71717A] text-sm italic py-20"
+        class="w-full h-full flex flex-col items-center justify-center gap-3 text-[#71717A] text-sm py-20"
       >
-        {{ t.grid.noPhotos }}
+        <span>{{ t.grid.noPhotos }}</span>
+        <button
+          v-if="store.hasActiveFilters && store.groups.length > 0"
+          @click="store.resetFilters()"
+          class="px-4 py-1.5 rounded-full bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 text-[#64D2FF] border border-[#0A84FF]/35 text-xs font-medium cursor-pointer transition-all"
+        >
+          清除全部筛选条件 ({{ store.groups.length }} 张可用)
+        </button>
       </div>
     </div>
 

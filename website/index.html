@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PhotoSelect Desktop - 新一代极速摄影选片与数字资产管理平台 | 官方网站</title>
-  <meta name="description" content="专为商业摄影师、独立摄影师、婚礼跟拍与生态鸟类摄影师打造的高性能桌面暗房快速初筛与管理工具。零导入即开即看、SubSecTime 连拍聚合选优、Narrative 风格人眼 100% 特写、WebGL 2.0 峰值对焦、兼容 Adobe Lightroom Classic XMP 侧车生态。">
-  <meta name="keywords" content="PhotoSelect, 摄影选片软件, RAW选片, 连拍筛选, 峰值对焦, 人眼焦点检测, 商业摄影, 鸟类摄影, Lightroom替代, 选片神器">
+  <meta name="description" content="专为商业摄影师、独立摄影师、婚礼跟拍与生态鸟类摄影师打造的高性能桌面暗房快速初筛与管理工具。零导入即开即看、SubSecTime 连拍聚合选优、网格人物/连拍/日期可折叠分组、本地 AI 人物聚类与 Intel NPU/DirectML 加速、NAS/SMB 局域网直连、HTTP 206 视频流播、WebGL 2.0 峰值对焦与 Lightroom Classic XMP 侧车双向同步。">
+  <meta name="keywords" content="PhotoSelect, 摄影选片软件, RAW选片, 连拍筛选, 峰值对焦, 人眼焦点检测, 人物聚类, NPU加速, NAS直连, 商业摄影, Lightroom替代, 选片神器">
   <link rel="icon" type="image/svg+xml" href="assets/images/app-icon.svg">
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/docs.css">
@@ -19,7 +19,7 @@
         <img src="assets/images/app-icon.svg" alt="PhotoSelect Logo" class="brand-icon">
         <div class="brand-title">
           <span>PhotoSelect</span>
-          <span class="version-tag">v1.1.0</span>
+          <span class="version-tag">v1.5.0</span>
         </div>
       </a>
 
@@ -57,8 +57,8 @@
   <section class="hero-section">
     <div class="container">
       <div class="hero-pill">
-        <span class="hero-pill-badge">NEW</span>
-        <span>PhotoSelect v1.1.0 重磅发布 · 支持索尼 A9 III / 佳能 R5 II / 尼康 Z8 / 离线人眼检视</span>
+        <span class="hero-pill-badge">v1.5.0</span>
+        <span>PhotoSelect v1.5.0 正式发布 · 网格可折叠分组 · 人物聚类 &amp; NPU/DirectML 加速 · NAS 直连与 4K/8K 视频流播</span>
       </div>
 
       <h1 class="hero-title">
@@ -72,12 +72,12 @@
       </p>
 
       <div class="hero-actions">
-        <a href="https://github.com/chensiqi2007/photoselect/releases/download/v1.1.0/PhotoSelect-Desktop-v1.1.0-Setup.exe" class="btn-primary" download>
+        <a href="https://github.com/chensiqi2007/photoselect/releases/tag/v1.5.0" class="btn-primary" target="_blank" rel="noopener">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>下载 Windows 安装包 (64位)</span>
+          <span>下载 v1.5.0（Windows / Linux）</span>
         </a>
 
-        <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm?hl=bs-Latn-BA&gl=BA" target="_blank" rel="noopener" class="btn-secondary">
+        <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm" target="_blank" rel="noopener" class="btn-secondary">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M0 0h11v11H0zM13 0h11v11H13zM0 13h11v11H0zM13 13h11v11H13z"/></svg>
           <span>Microsoft Store 商店安装</span>
         </a>
@@ -103,7 +103,7 @@
         </div>
         <div class="trust-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-          <span>核心功能免费体验</span>
+          <span>Open-Core 开源框架 · 免费发行版含端侧 AI</span>
         </div>
       </div>
 
@@ -129,7 +129,7 @@
     <div class="container">
       <div class="section-head">
         <span class="section-tag">CORE HIGHLIGHTS</span>
-        <h2 class="section-title">重构选片体验的 6 大核心支柱</h2>
+        <h2 class="section-title">重构选片体验的 9 大核心支柱</h2>
         <p class="section-desc">告别传统选片软件“先导入 20 分钟、再卡顿 1 小时”的痛苦流程。PhotoSelect 从底层架构为大容量高码率商业影像彻底优化。</p>
       </div>
 
@@ -259,6 +259,63 @@
             <img src="assets/images/feature-compare.svg" alt="双图联动比对模式">
           </div>
         </div>
+
+        <!-- 7. Grid Grouping (Col 4) -->
+        <div class="bento-card bento-col-4">
+          <div>
+            <span class="bento-badge">🧩 v1.5.0 网格新体验</span>
+            <h3 class="bento-title">可折叠网格分组 &amp; 组级批量操作</h3>
+            <p class="bento-desc">一键切换 <strong>不分组 / 人物 / 连拍·同主体 / 拍摄日期</strong> 分区。每个吸顶组标题支持折叠记忆，内置 <strong>整组留用 / 整组淘汰 / ★ 留优汰次</strong> 并接入 50 步撤销栈。</p>
+            <ul class="feature-bullets">
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span><kbd>[</kbd> / <kbd>]</kbd> 跳转上下组，<kbd>H</kbd> 折叠当前组，<kbd>Shift</kbd>+<kbd>H</kbd> 全折/全展</span>
+              </li>
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>内置实时 RGB/亮度直方图、全局搜索、无损 90° 旋转与外部 PS/LrC 联动</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 8. On-Device AI & NPU/DirectML (Col 4) -->
+        <div class="bento-card bento-col-4">
+          <div>
+            <span class="bento-badge">🧠 端侧 AI 算力调度</span>
+            <h3 class="bento-title">离线人物聚类 &amp; NPU / GPU 热切换</h3>
+            <p class="bento-desc">发行版内置离线人脸识别聚类与自研视觉嵌入、眼部对焦模型（ONNX），支持给人物重命名、按人秒筛并分目录导出（合照自动归入 <code>合照/</code>）。</p>
+            <ul class="feature-bullets">
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>支持 <strong>Intel AI Boost NPU (Level Zero) / DirectML GPU / CPU</strong> 无重启热切换</span>
+              </li>
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>开源框架自带 64-bit dHash 回退，兼顾透明度与高性能</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 9. NAS/SMB & 4K/8K Video Culling (Col 4) -->
+        <div class="bento-card bento-col-4">
+          <div>
+            <span class="bento-badge">🎬 存储与影音全流程</span>
+            <h3 class="bento-title">局域网 NAS 直连 &amp; 4K/8K 视频流播</h3>
+            <p class="bento-desc">自动发现局域网 SMB/NAS 存储设备，账号密码安全保存至系统凭据库。原生 HTTP 206（8MB 分块）流式传输相机视频原片，数 GB 文件即开即播、拖拽零卡顿。</p>
+            <ul class="feature-bullets">
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>边看视频边打星标旗（<kbd>J</kbd>/<kbd>L</kbd> ±5s、0.5x–2.0x 倍速）</span>
+              </li>
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>导出自动分流视频至 <code>/VIDEO</code> 子目录，安全移入系统回收站</span>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -341,7 +398,7 @@
             </div>
 
             <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 8px;">
-              💡 实际客户端还支持 <code>Ctrl + = / -</code> 四档无损高分屏缩放 (100%/125%/150%/200%) 与 <code>Z</code> 键人眼焦点呼出。
+              💡 实际客户端还支持 <code>[</code> / <code>]</code> 分组跳转、<code>H</code> / <code>Shift+H</code> 折叠聚类组、<code>R</code> 无损旋转、<code>/</code> 全局搜索、<code>Ctrl+Z</code> 50 步撤销、<code>Ctrl + = / -</code> 四档无损高分屏缩放与 <code>Z</code> 键人眼焦点呼出。
             </p>
           </div>
 
@@ -462,8 +519,22 @@
               <td>依赖部分云端订阅与上传</td>
             </tr>
             <tr>
+              <td><strong>网格人物分组与按人导出</strong></td>
+              <td class="highlight-col"><span class="compare-badge-winner">✓ 人物/连拍/日期可折叠组 + 分目录导出</span></td>
+              <td>需手动建集合与人脸标签</td>
+              <td>不支持</td>
+              <td>无按人物分目录导出</td>
+            </tr>
+            <tr>
+              <td><strong>局域网 NAS 直连 &amp; 视频流播</strong></td>
+              <td class="highlight-col"><span class="compare-badge-winner">✓ SMB 自动发现 + HTTP 206 视频边看边选</span></td>
+              <td>需先挂载/导入库</td>
+              <td>仅基础文件浏览</td>
+              <td>以静态照片为主</td>
+            </tr>
+            <tr>
               <td><strong>定价策略</strong></td>
-              <td class="highlight-col"><span class="compare-badge-winner">🎉 社区版免费 / Pro 商业版交付</span></td>
+              <td class="highlight-col"><span class="compare-badge-winner">🎉 Open-Core 免费发行版 / 开源框架</span></td>
               <td>¥888+/年 (昂贵订阅制)</td>
               <td>$249+ (高昂买断制)</td>
               <td>$180+/年 (昂贵订阅制)</td>
@@ -553,6 +624,12 @@
           <p class="camera-models">所有主流数码相机直出 JPEG、手机成片与高解析导图</p>
         </div>
       </div>
+
+      <div style="margin-top: 20px; padding: 14px 20px; border-radius: var(--radius-md); background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: 0.9rem; color: var(--text-secondary);">
+        <strong style="color: var(--accent-cyan);">🎬 相机视频原片直读：</strong>
+        <span>.MP4 · .MOV · .M4V · .MKV · .AVI · .WebM · .MTS · .M2TS</span>
+        <span style="opacity: 0.75;">（索尼 XAVC-S / 佳能 MP4·MOV / 大疆 / 松下等，HTTP 206 8MB 分块零卡顿播放）</span>
+      </div>
     </div>
   </section>
 
@@ -577,7 +654,7 @@
           <ul class="download-specs-list">
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>版本：v1.1.0 · 约 15.4 MB</span>
+              <span>版本：v1.5.0 · 前往 GitHub Releases 获取</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -585,11 +662,11 @@
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>包含完整 WebGL 2.0 着色器</span>
+              <span>内置 WebGL 2.0 着色器与端侧 AI 加速</span>
             </li>
           </ul>
-          <a href="https://github.com/chensiqi2007/photoselect/releases/download/v1.1.0/PhotoSelect-Desktop-v1.1.0-Setup.exe" class="btn-primary" style="width: 100%; justify-content: center;" download>
-            <span>直接下载安装包 (.exe)</span>
+          <a href="https://github.com/chensiqi2007/photoselect/releases/tag/v1.5.0" target="_blank" rel="noopener" class="btn-primary" style="width: 100%; justify-content: center;">
+            <span>前往 v1.5.0 发布页下载</span>
           </a>
         </div>
 
@@ -603,7 +680,7 @@
           <ul class="download-specs-list">
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>微软官方签名认证 MSIX 包</span>
+              <span>MSIX v1.5.0.0 · 约 55.5 MB（含端侧 AI）</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -614,7 +691,7 @@
               <span>无残留干净卸载</span>
             </li>
           </ul>
-          <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm?hl=bs-Latn-BA&gl=BA" target="_blank" rel="noopener" class="btn-secondary" style="width: 100%; justify-content: center;">
+          <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm" target="_blank" rel="noopener" class="btn-secondary" style="width: 100%; justify-content: center;">
             <span>在微软应用商店获取</span>
           </a>
         </div>
@@ -629,11 +706,11 @@
           <ul class="download-specs-list">
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Linux Debian/Ubuntu: .deb (18MB)</span>
+              <span>Debian/Ubuntu: .deb (v1.5.0 · 约 98 MB)</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Linux Fedora/RHEL: .rpm (16MB)</span>
+              <span>Fedora/RHEL: .rpm (v1.5.0 · 约 98 MB)</span>
             </li>
           </ul>
           <div style="display: flex; gap: 8px;">
@@ -707,7 +784,7 @@
             <span class="faq-toggle-icon">+</span>
           </button>
           <div class="faq-answer">
-            <strong>100% 本地纯离线运行，绝不上云！</strong> PhotoSelect 内置 Google MediaPipe Face Landmarker WebAssembly 本地推理模型。所有面部关键点、双眼 100% 裁切与锐度评分全部在您电脑本地 CPU/GPU 内存中完成，无需联网，商业客户的肖像与隐私资产享有绝对安全保障。
+            <strong>100% 本地纯离线运行，绝不上云！</strong> PhotoSelect 结合离线 MediaPipe Face Landmarker（WebAssembly）与预编译发行版内置的本地 ONNX 推理引擎（支持人脸检测/聚类、视觉嵌入与眼部对焦评估），并可自动调用 Intel® AI Boost NPU（Level Zero）或 DirectML GPU 加速。所有面部特征与锐度评分均在您电脑本地完成，商业客户肖像与隐私资产绝不外传。（如需主动启用外部 OpenAI 兼容多模态选片助手，仅在您手动配置 API 后才会调用。）
           </div>
         </div>
 
@@ -723,11 +800,11 @@
 
         <div class="faq-item">
           <button class="faq-question">
-            <span>软件的收费模式是怎样的？未来会有商业版吗？</span>
+            <span>软件是否开源？免费版和发行版有什么区别？</span>
             <span class="faq-toggle-icon">+</span>
           </button>
           <div class="faq-answer">
-            PhotoSelect 采用「基础功能免费 + 商业专业版生态」的发展模式。核心桌面端离线选片、峰值对焦与人眼检测等基础功能完全免费使用；针对商业摄影机构、团队协作、批量交付与客户在线选片画廊等高阶场景，我们将提供更具保障的 PhotoSelect Pro 商业授权与技术支持服务。
+            PhotoSelect 采用清晰的 <strong>Open-Core 架构</strong>：GitHub 公开仓库遵循 <strong>AGPL-3.0</strong> 协议，包含完整的桌面端框架、零导入解码管线、WebGL 视口、XMP 侧车同步、NAS 直连与 64-bit dHash 回退实现；私有 ONNX 模型权重与端侧 NPU/DirectML 推理内核属于商业闭源组件。直接下载官方预编译发行版（如 Microsoft Store / GitHub Releases）即可免费获得开箱即用的完整本地 AI 选片与硬件加速体验。
           </div>
         </div>
       </div>
@@ -774,9 +851,9 @@
         <div class="footer-col">
           <h5>软件下载</h5>
           <ul>
-            <li><a href="https://github.com/chensiqi2007/photoselect/releases/download/v1.1.0/PhotoSelect-Desktop-v1.1.0-Setup.exe" download>Windows 安装版 (.exe)</a></li>
-            <li><a href="https://apps.microsoft.com/detail/9mwnhgc08xkm?hl=bs-Latn-BA&gl=BA" target="_blank" rel="noopener">Microsoft Store 商店版</a></li>
-            <li><a href="https://github.com/chensiqi2007/photoselect/releases" target="_blank" rel="noopener">Linux 发行版 (.deb/.rpm)</a></li>
+            <li><a href="https://github.com/chensiqi2007/photoselect/releases/tag/v1.5.0" target="_blank" rel="noopener">v1.5.0 发布页 (Win/Linux)</a></li>
+            <li><a href="https://apps.microsoft.com/detail/9mwnhgc08xkm" target="_blank" rel="noopener">Microsoft Store 商店版</a></li>
+            <li><a href="https://github.com/chensiqi2007/photoselect/releases" target="_blank" rel="noopener">全部历史版本</a></li>
           </ul>
         </div>
 
@@ -797,7 +874,7 @@
         </div>
         <div class="social-links">
           <a href="https://github.com/chensiqi2007/photoselect" target="_blank" rel="noopener" class="social-link" title="GitHub">GitHub</a>
-          <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm?hl=bs-Latn-BA&gl=BA" target="_blank" rel="noopener" class="social-link" title="Microsoft Store">Microsoft Store</a>
+          <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm" target="_blank" rel="noopener" class="social-link" title="Microsoft Store">Microsoft Store</a>
           <a href="privacy.html" class="social-link">隐私政策</a>
         </div>
       </div>

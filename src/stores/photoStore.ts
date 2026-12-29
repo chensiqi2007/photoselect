@@ -21,15 +21,72 @@ import type {
   ComputeCapabilities,
   InferenceTelemetry,
   TrashSummary,
+  NetworkDevice,
+  SaveNetworkDeviceInput,
+  DiscoveredNas,
+  LocalSubnetInfo,
+  NetworkShareInfo,
+  NetworkConnectionResult,
 } from "../types/photo";
 import type { DetectedFace, DetectedEye } from "../types/eye";
 import { detectEyesInImage, clearEyeDetectionCache } from "../utils/eyeDetector";
+import pkg from "../../package.json";
+
+export const APP_VERSION: string = pkg.version || "1.5.0";
 
 export interface AiSelectionSettings {
   enabled: boolean;
   baseUrl: string;
   model: string;
   hasApiKey: boolean;
+  dualModelFusion: boolean;
+  isLocalEndpoint: boolean;
+  vramProfile: string;
+  recommendedVramProfile: string;
+  detectedVramMb: number;
+  eyeModelTier: "fast" | "enhanced";
+  eyeProAvailable: boolean;
+}
+
+export interface EnhancedModelPreset {
+  id: string;
+  name: string;
+  family: string;
+  sizeLabel: string;
+  minVramGb: number;
+  license: string;
+  recommended: boolean;
+  description: string;
+  specializedId: string;
+  installed: boolean;
+  specializedInstalled: boolean;
+  installedSizeBytes: number;
+}
+
+export interface LocalVlmModelInfo {
+  name: string;
+  sizeBytes: number;
+}
+
+export interface LocalVlmStatus {
+  ollamaRunning: boolean;
+  ollamaBinaryFound: boolean;
+  endpoint: string;
+  detectedVramMb: number;
+  recommendedVramProfile: string;
+  installedModels: LocalVlmModelInfo[];
+  presets: EnhancedModelPreset[];
+  error: string | null;
+}
+
+export interface EnhancedModelProgress {
+  model: string;
+  status: string;
+  completed: number;
+  total: number;
+  percent: number;
+  done: boolean;
+  error: string | null;
 }
 
 export interface AiPhotoResult {
@@ -117,6 +174,13 @@ export const usePhotoStore = defineStore("photo", {
     recentWorkspaces: [] as WorkspaceRecord[],
     scanError: null as string | null,
 
+    // 本地网络设备 / NAS 管理
+    networkDevices: [] as NetworkDevice[],
+    discoveredNas: [] as DiscoveredNas[],
+    isDiscoveringNas: false as boolean,
+    networkModalOpen: false as boolean,
+    editingNetworkDevice: null as NetworkDevice | null,
+
     // 视图模式与显示配置
     viewMode: "loupe" as ViewMode, // loupe | grid | compare
     autoAdvance: true as boolean, // 打星/打标后自动推进到下一张
@@ -155,10 +219,17 @@ export const usePhotoStore = defineStore("photo", {
     sidebarCollapsed: false as boolean,
     exportDrawerOpen: false as boolean,
     settingsModalOpen: false as boolean,
+    settingsScrollSection: "" as string,
     onboardingOpen: false as boolean,
     onboardingStep: 0 as number,
+    whatsNewOpen: false as boolean,
+    whatsNewPreviousVersion: "" as string,
+    appVersion: APP_VERSION as string,
     aiSelectionPanelOpen: false as boolean,
     aiSettings: null as AiSelectionSettings | null,
+    localVlmStatus: null as LocalVlmStatus | null,
+    enhancedModelDownloading: "" as string,
+    enhancedModelProgress: null as EnhancedModelProgress | null,
     aiSelectionBusy: false as boolean,
     aiSelectionProgress: { completed: 0, total: 0, batch: 0, batches: 0 },
     aiSelectionResults: [] as AiPhotoResult[],
@@ -181,6 +252,7 @@ export const usePhotoStore = defineStore("photo", {
     // 毫秒级高速连拍聚合实体状态
     burstClusters: [] as BurstCluster[],
     isBurstClustering: false as boolean,
+    isPickingAllBest: false as boolean,
 
     // 严格去重与同主体视觉聚类状态
     subjectClusters: [] as SubjectCluster[],
@@ -266,6 +338,8 @@ export const usePhotoStore = defineStore("photo", {
 
         // 5. 智能分类视图快速筛选
         switch (state.filter.smart_collection) {
+          case "best":
+            return !!(g.is_burst_best || g.is_subject_best);
           case "picked":
             return g.flag === 1;
           case "rejected":
@@ -518,7 +592,8 @@ export const usePhotoStore = defineStore("photo", {
     },
 
     /// 智能分类数量徽章统计 (供左侧栏实时显示)
-    smartCounts(state): { all: number; picked: number; rejected: number; unflagged: number; five_star: number; videos: number } {
+    smartCounts(state): { all: number; best: number; picked: number; rejected: number; unflagged: number; five_star: number; videos: number } {
+      let best = 0;
       let picked = 0;
       let rejected = 0;
       let unflagged = 0;
@@ -526,6 +601,7 @@ export const usePhotoStore = defineStore("photo", {
       let videos = 0;
 
       for (const g of state.groups) {
+        if (g.is_burst_best || g.is_subject_best) best++;
         if (g.video_file) videos++;
         if (g.flag === 1) picked++;
         else if (g.flag === -1) rejected++;
@@ -536,12 +612,28 @@ export const usePhotoStore = defineStore("photo", {
 
       return {
         all: state.groups.length,
+        best,
         picked,
         rejected,
         unflagged,
         five_star,
         videos,
       };
+    },
+
+    /// 是否存在任何激活的筛选条件
+    hasActiveFilters(state): boolean {
+      return (
+        state.filter.min_rating > 0 ||
+        state.filter.flags.length > 0 ||
+        state.filter.colors.length > 0 ||
+        state.filter.raw_plus_jpg_only ||
+        Boolean(state.filter.video_only) ||
+        Boolean(state.filter.photo_only) ||
+        Boolean(state.filter.selected_person_id) ||
+        (state.filter.search_query || "").trim().length > 0 ||
+        state.filter.smart_collection !== "all"
+      );
     },
 
     /// 导出统计摘要
@@ -559,11 +651,107 @@ export const usePhotoStore = defineStore("photo", {
       this.aiSettings = await invoke<AiSelectionSettings>("get_ai_selection_settings");
     },
 
-    async saveAiSettings(input: { enabled: boolean; baseUrl: string; model: string; apiKey: string; clearApiKey: boolean }) {
+    async saveAiSettings(input: {
+      enabled: boolean;
+      baseUrl: string;
+      model: string;
+      apiKey: string;
+      clearApiKey: boolean;
+      dualModelFusion?: boolean;
+      vramProfile?: string;
+      eyeModelTier?: "fast" | "enhanced";
+    }) {
       this.aiSettings = await invoke<AiSelectionSettings>("save_ai_selection_settings", {
-        enabled: input.enabled, baseUrl: input.baseUrl, model: input.model,
-        apiKey: input.apiKey || null, clearApiKey: input.clearApiKey,
+        enabled: input.enabled,
+        baseUrl: input.baseUrl,
+        model: input.model,
+        apiKey: input.apiKey || null,
+        clearApiKey: input.clearApiKey,
+        dualModelFusion: input.dualModelFusion ?? this.aiSettings?.dualModelFusion ?? true,
+        vramProfile: input.vramProfile ?? this.aiSettings?.vramProfile ?? "auto",
+        eyeModelTier: input.eyeModelTier ?? this.aiSettings?.eyeModelTier ?? "fast",
       });
+    },
+
+    async createSpecializedVlm(baseModelTag: string, vramProfile?: string) {
+      const specialized = await invoke<string>("create_specialized_vlm_profile", {
+        baseModelTag,
+        vramProfile: vramProfile ?? this.aiSettings?.vramProfile ?? "auto",
+      });
+      await this.probeLocalVlm();
+      return specialized;
+    },
+
+    async setEyeModelTier(tier: "fast" | "enhanced") {
+      const res = await invoke<{ eyeModelTier: "fast" | "enhanced"; eyeProAvailable: boolean }>(
+        "set_eye_model_tier",
+        { tier }
+      );
+      if (this.aiSettings) {
+        this.aiSettings.eyeModelTier = res.eyeModelTier;
+        this.aiSettings.eyeProAvailable = res.eyeProAvailable;
+      }
+      clearEyeDetectionCache();
+      if (this.eyeAfEnabled && this.currentPhoto) {
+        this.detectEyesForPhoto(this.currentPhoto);
+      }
+      return res;
+    },
+
+    async probeLocalVlm() {
+      try {
+        this.localVlmStatus = await invoke<LocalVlmStatus>("probe_local_vlm_status");
+      } catch (err) {
+        console.warn("探测本地增强模型服务失败:", err);
+      }
+      return this.localVlmStatus;
+    },
+
+    async pullEnhancedModel(modelTag: string) {
+      this.enhancedModelDownloading = modelTag;
+      this.enhancedModelProgress = {
+        model: modelTag,
+        status: "准备下载...",
+        completed: 0,
+        total: 0,
+        percent: 0,
+        done: false,
+        error: null,
+      };
+      try {
+        await invoke("pull_enhanced_model", { modelTag });
+        await this.probeLocalVlm();
+      } catch (err) {
+        this.enhancedModelProgress = {
+          model: modelTag,
+          status: "下载失败",
+          completed: 0,
+          total: 0,
+          percent: 0,
+          done: true,
+          error: String(err),
+        };
+        throw err;
+      } finally {
+        this.enhancedModelDownloading = "";
+      }
+    },
+
+    consumeEnhancedModelProgress(progress: EnhancedModelProgress) {
+      this.enhancedModelProgress = progress;
+      if (progress.done && !progress.error) {
+        this.enhancedModelDownloading = "";
+      }
+    },
+
+    async deleteEnhancedModel(modelTag: string) {
+      await invoke("delete_enhanced_model", { modelTag });
+      await this.probeLocalVlm();
+    },
+
+    openSettingsSection(section: string) {
+      this.settingsScrollSection = section;
+      this.settingsModalOpen = true;
     },
 
     async testAiConnection() {
@@ -798,9 +986,25 @@ export const usePhotoStore = defineStore("photo", {
       }
     },
 
-    setSmartCollection(type: "all" | "picked" | "rejected" | "unflagged" | "five_star" | "videos") {
+    setSmartCollection(type: "all" | "best" | "picked" | "rejected" | "unflagged" | "five_star" | "videos") {
       this.filter.smart_collection = type;
       this.ensureValidSelection();
+    },
+
+    /// 一键清除全部筛选条件 (保留排序方式与分组方式)
+    resetFilters() {
+      const prevId = this.currentPhoto?.id ?? null;
+      this.filter.min_rating = 0;
+      this.filter.flags = [];
+      this.filter.colors = [];
+      this.filter.raw_plus_jpg_only = false;
+      this.filter.video_only = false;
+      this.filter.photo_only = false;
+      this.filter.selected_person_id = null;
+      this.filter.search_query = "";
+      this.filter.smart_collection = "all";
+      this.restoreSelection(prevId);
+      this.showToast("已清除全部筛选条件");
     },
 
     toggleFlagFilter(flag: FlagStatus) {
@@ -1019,12 +1223,17 @@ export const usePhotoStore = defineStore("photo", {
       }
     },
 
-    /// 初始化新手引导（仅首次启动自动弹出）
+    /// 初始化新手引导与更新后首次打开提示
     initOnboarding() {
       try {
-        if (!localStorage.getItem("photoselect_onboarding_done")) {
+        const done = localStorage.getItem("photoselect_onboarding_done");
+        const lastSeen = localStorage.getItem("photoselect_last_seen_version") || "";
+        if (!done) {
           this.onboardingStep = 0;
           this.onboardingOpen = true;
+        } else if (lastSeen !== APP_VERSION) {
+          this.whatsNewPreviousVersion = lastSeen;
+          this.whatsNewOpen = true;
         }
       } catch {
         // ignore storage errors
@@ -1032,6 +1241,7 @@ export const usePhotoStore = defineStore("photo", {
     },
 
     openOnboarding() {
+      this.whatsNewOpen = false;
       this.onboardingStep = 0;
       this.onboardingOpen = true;
     },
@@ -1040,6 +1250,21 @@ export const usePhotoStore = defineStore("photo", {
       this.onboardingOpen = false;
       try {
         localStorage.setItem("photoselect_onboarding_done", "1");
+        localStorage.setItem("photoselect_last_seen_version", APP_VERSION);
+      } catch {
+        // ignore storage errors
+      }
+    },
+
+    openWhatsNew() {
+      this.whatsNewPreviousVersion = "";
+      this.whatsNewOpen = true;
+    },
+
+    dismissWhatsNew() {
+      this.whatsNewOpen = false;
+      try {
+        localStorage.setItem("photoselect_last_seen_version", APP_VERSION);
       } catch {
         // ignore storage errors
       }
@@ -1624,7 +1849,7 @@ export const usePhotoStore = defineStore("photo", {
     },
 
     /// 基于商业合规 YuNet + SFace (Apache 2.0) 进行本地人脸检测与跨照片人物聚类
-    async clusterPersons(threshold = 0.42) {
+    async clusterPersons(threshold = 0.50) {
       if (this.groups.length === 0) return [];
       this.isClusteringPersons = true;
       try {
@@ -1986,6 +2211,218 @@ export const usePhotoStore = defineStore("photo", {
         await invoke("batch_update_photo_status", { records });
       } catch (err) {
         console.error("批量更新组内打标失败:", err);
+      }
+    },
+
+    /// 一键筛出所有最佳照片：若尚未聚类则自动执行连拍聚合+同主体分析，然后对全部聚类组批量留优汰次（支持 Ctrl+Z 一键撤销）
+    async selectAllBestPhotos(opts: { autoAnalyze?: boolean; switchToBestView?: boolean } = {}) {
+      if (this.groups.length === 0) {
+        this.showToast("当前目录没有照片");
+        return;
+      }
+      if (this.isPickingAllBest) return;
+      this.isPickingAllBest = true;
+      try {
+        const hasCluster = this.groups.some((g) => Boolean(g.burst_group_id || g.subject_group_id));
+        if (!hasCluster && opts.autoAnalyze !== false) {
+          this.showToast("正在自动分析连拍与同主体分组...");
+          try {
+            await this.clusterBursts({
+              threshold_ms: 500,
+              min_burst_count: 2,
+              auto_flag_best: false,
+            });
+          } catch (err) {
+            console.error("自动连拍聚合失败:", err);
+          }
+          try {
+            await this.detectSimilarityAndDuplicates({
+              auto_flag_best: false,
+              auto_reject_duplicates: false,
+            });
+          } catch (err) {
+            console.error("自动同主体分析失败:", err);
+          }
+        }
+
+        const clusterMap = new Map<string, PhotoGroup[]>();
+        for (const p of this.groups) {
+          const gid = p.burst_group_id || p.subject_group_id;
+          if (!gid) continue;
+          let bucket = clusterMap.get(gid);
+          if (!bucket) {
+            bucket = [];
+            clusterMap.set(gid, bucket);
+          }
+          bucket.push(p);
+        }
+
+        const undoItems: {
+          id: string;
+          before: { flag: FlagStatus; rating: number; color_label: ColorLabel };
+          after: { flag: FlagStatus; rating: number; color_label: ColorLabel };
+        }[] = [];
+
+        let groupCount = 0;
+        let pickedCount = 0;
+        let rejectedCount = 0;
+
+        for (const members of clusterMap.values()) {
+          if (members.length <= 1) continue;
+          groupCount++;
+
+          let bestPhoto: PhotoGroup | null =
+            members.find((p) => p.is_burst_best || p.is_subject_best) || null;
+          if (!bestPhoto) {
+            let bestScore = -Infinity;
+            let hasScore = false;
+            for (const p of members) {
+              const sc = p.neural_score ?? p.sharpness_score;
+              if (sc != null) {
+                hasScore = true;
+                if (sc > bestScore) {
+                  bestScore = sc;
+                  bestPhoto = p;
+                }
+              }
+            }
+            if (!hasScore) bestPhoto = null;
+          }
+          if (!bestPhoto) {
+            let bestRating = -1;
+            for (const p of members) {
+              const r = p.rating || 0;
+              if (r > bestRating) {
+                bestRating = r;
+                bestPhoto = p;
+              }
+            }
+          }
+          if (!bestPhoto) bestPhoto = members[0];
+
+          for (const p of members) {
+            const nextFlag: FlagStatus = p.id === bestPhoto.id ? 1 : -1;
+            if (nextFlag === 1) pickedCount++;
+            else rejectedCount++;
+            undoItems.push({
+              id: p.id,
+              before: { flag: p.flag, rating: p.rating, color_label: p.color_label },
+              after: { flag: nextFlag, rating: p.rating, color_label: p.color_label },
+            });
+          }
+        }
+
+        if (groupCount === 0) {
+          this.showToast("未检测到连拍或同主体分组，无法自动筛出最佳照片");
+          return;
+        }
+
+        this.pushUndoEntry(`一键筛出最佳 (${groupCount} 组)`, undoItems);
+        await this.applySnapshotBatch(undoItems.map((it) => ({ id: it.id, state: it.after })));
+
+        if (opts.switchToBestView !== false) {
+          this.filter.smart_collection = this.smartCounts.best > 0 ? "best" : "picked";
+        }
+        this.ensureValidSelection();
+        this.showToast(`已从 ${groupCount} 组筛出 ${pickedCount} 张最佳，淘汰 ${rejectedCount} 张（Ctrl+Z 可撤销）`);
+      } finally {
+        this.isPickingAllBest = false;
+      }
+    },
+
+    // =========================================================================
+    // 本地网络设备 / NAS (SMB / UNC / 挂载目录 / 局域网自动发现)
+    // =========================================================================
+
+    openNetworkModal(device: NetworkDevice | null = null) {
+      this.editingNetworkDevice = device;
+      this.networkModalOpen = true;
+    },
+
+    closeNetworkModal() {
+      this.networkModalOpen = false;
+      this.editingNetworkDevice = null;
+    },
+
+    async loadNetworkDevices() {
+      try {
+        this.networkDevices = await invoke<NetworkDevice[]>("list_network_devices");
+      } catch (err) {
+        console.error("读取网络设备列表失败:", err);
+      }
+    },
+
+    async getLocalSubnet(): Promise<LocalSubnetInfo> {
+      return await invoke<LocalSubnetInfo>("get_local_subnet");
+    },
+
+    async discoverNasDevices(subnetPrefix?: string): Promise<DiscoveredNas[]> {
+      this.isDiscoveringNas = true;
+      try {
+        const list = await invoke<DiscoveredNas[]>("discover_lan_nas_devices", {
+          subnetPrefix: subnetPrefix?.trim() || null,
+        });
+        this.discoveredNas = list;
+        return list;
+      } finally {
+        this.isDiscoveringNas = false;
+      }
+    },
+
+    async listNetworkShares(host: string): Promise<NetworkShareInfo[]> {
+      return await invoke<NetworkShareInfo[]>("list_network_shares", { host });
+    },
+
+    async saveNetworkDevice(input: SaveNetworkDeviceInput): Promise<NetworkDevice> {
+      const saved = await invoke<NetworkDevice>("save_network_device", { input });
+      await this.loadNetworkDevices();
+      return saved;
+    },
+
+    async deleteNetworkDevice(deviceId: string) {
+      this.networkDevices = await invoke<NetworkDevice[]>("delete_network_device", { deviceId });
+      this.showToast("已移除网络设备");
+    },
+
+    async testNetworkConnection(payload: {
+      deviceId?: string | null;
+      host: string;
+      share?: string | null;
+      customPath?: string | null;
+      username?: string | null;
+      password?: string | null;
+    }): Promise<NetworkConnectionResult> {
+      return await invoke<NetworkConnectionResult>("connect_network_device", {
+        deviceId: payload.deviceId || null,
+        host: payload.host,
+        share: payload.share || null,
+        customPath: payload.customPath || null,
+        username: payload.username || null,
+        password: payload.password || null,
+      });
+    },
+
+    async connectAndOpenNetworkDevice(device: NetworkDevice) {
+      try {
+        this.showToast(`正在连接 ${device.name}...`);
+        const res = await this.testNetworkConnection({
+          deviceId: device.id,
+          host: device.host,
+          share: device.share,
+          customPath: device.path,
+          username: device.username,
+        });
+        if (!res.ok || !res.accessible) {
+          this.showToast(res.message || "无法访问该网络设备");
+          this.openNetworkModal(device);
+          return;
+        }
+        await this.loadNetworkDevices();
+        await this.loadFolder(res.path);
+        this.showToast(`已连接: ${device.name}`);
+      } catch (err) {
+        this.showToast(`连接失败: ${String(err)}`);
+        this.openNetworkModal(device);
       }
     },
   },

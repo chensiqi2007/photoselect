@@ -17,12 +17,37 @@ const run = async () => {
     return;
   }
   if (!store.aiSettings) await store.loadAiSettings();
-  if (!store.aiSettings?.enabled || !store.aiSettings.hasApiKey) {
-    store.settingsModalOpen = true;
+  // 本地 Ollama / localhost 端点免 API Key 直连
+  if (
+    !store.aiSettings?.enabled ||
+    (!store.aiSettings.hasApiKey && !store.aiSettings.isLocalEndpoint)
+  ) {
+    store.openSettingsSection("dual-model");
     return;
   }
   try { await store.startAiSelection(photos); } catch { /* error is shown from store */ }
 };
+
+const selectAllPicks = () => {
+  for (const r of store.aiSelectionResults) {
+    if (r.recommendation === "pick") {
+      r.selected = true;
+      r.applyFlag = true;
+      r.applyRating = true;
+    }
+  }
+};
+
+const engineBadge = computed(() => {
+  const s = store.aiSettings;
+  if (!s?.enabled) return "未启用增强模型";
+  const vram = s.vramProfile === "auto" ? s.recommendedVramProfile : s.vramProfile;
+  const vramLabel = vram === "low_4gb" ? "4G档" : vram === "balanced_6gb" ? "6G档" : "12G档";
+  if (s.isLocalEndpoint) {
+    return s.dualModelFusion ? `融合 · ${vramLabel} · ${s.model}` : `本地 · ${s.model}`;
+  }
+  return `云端 · ${s.model}`;
+});
 
 const applySelected = async () => {
   applying.value = true;
@@ -46,15 +71,18 @@ const recommendationLabel = (recommendation: string) => {
 
 <template>
   <aside class="fixed right-4 top-14 bottom-36 z-40 w-[min(460px,calc(100vw-32px))] flex flex-col border border-white/10 bg-[#141418]/95 backdrop-blur-2xl shadow-[0_25px_60px_rgba(0,0,0,0.8)] rounded-2xl overflow-hidden transition-all">
-    <header class="h-11 px-4 flex items-center justify-between border-b border-white/10 bg-white/5 shrink-0">
-      <h2 class="flex items-center gap-2 text-xs font-bold text-[#F4F4F5] tracking-wide">
-        <Sparkles class="w-4 h-4 text-sky-400" />
-        <span>{{ t.aiSelection.title }}</span>
+    <header class="h-11 px-4 flex items-center justify-between border-b border-white/10 bg-white/5 shrink-0 gap-2">
+      <h2 class="flex items-center gap-2 text-xs font-bold text-[#F4F4F5] tracking-wide min-w-0">
+        <Sparkles class="w-4 h-4 text-sky-400 shrink-0" />
+        <span class="shrink-0">{{ t.aiSelection.title }}</span>
+        <span class="truncate text-[9.5px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300">
+          {{ engineBadge }}
+        </span>
       </h2>
       <button
         @click="store.aiSelectionPanelOpen = false"
         :title="t.aiSelection.close"
-        class="p-1 rounded-lg text-[#71717A] hover:text-[#F4F4F5] hover:bg-white/10 transition-colors cursor-pointer"
+        class="p-1 rounded-lg text-[#71717A] hover:text-[#F4F4F5] hover:bg-white/10 transition-colors cursor-pointer shrink-0"
       >
         <X class="w-4 h-4" />
       </button>
@@ -71,11 +99,21 @@ const recommendationLabel = (recommendation: string) => {
           <span>{{ store.aiSelectionBusy ? t.aiSelection.running : t.aiSelection.run }}</span>
         </button>
         <button
-          @click="store.settingsModalOpen = true"
+          @click="store.openSettingsSection('dual-model')"
           :title="t.aiSelection.configure"
           class="px-3 rounded-xl border border-white/10 bg-white/5 text-[#D4D4D8] hover:bg-white/10 hover:text-white transition-all cursor-pointer flex items-center justify-center"
         >
           <Settings2 class="w-4 h-4" />
+        </button>
+      </div>
+
+      <div v-if="store.aiSelectionResults.length" class="flex items-center justify-between text-[10px]">
+        <span class="text-[#A1A1AA] font-mono">共 {{ store.aiSelectionResults.length }} 张分析结果</span>
+        <button
+          @click="selectAllPicks"
+          class="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-medium cursor-pointer"
+        >
+          一键勾选推荐留用
         </button>
       </div>
 

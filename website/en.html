@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PhotoSelect Desktop - Next-Gen Lightning-Fast RAW Photo Culling & Darkroom Platform | Official Site</title>
-  <meta name="description" content="High-performance desktop darkroom culling & digital asset management platform engineered for commercial photographers, wedding shooters, sports action, and wildlife birders. Zero-Import architecture, SubSecTime burst clustering, 468-point 100% eye focus inspection, WebGL 2.0 focus peaking, and bidirectional Adobe Lightroom Classic XMP sidecar sync.">
-  <meta name="keywords" content="PhotoSelect, RAW photo culling, fast photo culler, photography workflow, focus peaking, eye focus inspection, burst grouping, Lightroom alternative, Photo Mechanic alternative, open source photography software">
+  <meta name="description" content="High-performance desktop darkroom culling & digital asset management platform for commercial, wedding, sports, and wildlife photographers. Zero-Import browsing, SubSecTime burst clustering, collapsible grid grouping, offline AI person clustering with Intel NPU & DirectML acceleration, LAN NAS/SMB discovery, HTTP 206 4K/8K video streaming, WebGL 2.0 focus peaking, and Adobe Lightroom Classic XMP sync.">
+  <meta name="keywords" content="PhotoSelect, RAW photo culling, fast photo culler, focus peaking, eye focus inspection, person clustering, NPU acceleration, NAS SMB photo culling, Lightroom alternative, Photo Mechanic alternative, open core photography software">
   <link rel="icon" type="image/svg+xml" href="assets/images/app-icon.svg">
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/docs.css">
@@ -19,7 +19,7 @@
         <img src="assets/images/app-icon.svg" alt="PhotoSelect Logo" class="brand-icon">
         <div class="brand-title">
           <span>PhotoSelect</span>
-          <span class="version-tag">v1.1.0</span>
+          <span class="version-tag">v1.5.0</span>
         </div>
       </a>
 
@@ -57,8 +57,8 @@
   <section class="hero-section">
     <div class="container">
       <div class="hero-pill">
-        <span class="hero-pill-badge">v1.1.0</span>
-        <span>SubSecTime Burst Clustering · 468-Point Eye Inspection · Native Shader Peaking</span>
+        <span class="hero-pill-badge">v1.5.0</span>
+        <span>Grid Grouping &amp; Batch Culling · Offline AI &amp; NPU/DirectML · LAN NAS &amp; 4K/8K Video Streaming</span>
       </div>
 
       <h1 class="hero-title">
@@ -72,12 +72,12 @@
       </p>
 
       <div class="hero-actions">
-        <a href="https://github.com/chensiqi2007/photoselect/releases/download/v1.1.0/PhotoSelect-Desktop-v1.1.0-Setup.exe" class="btn-primary" download>
+        <a href="https://github.com/chensiqi2007/photoselect/releases/tag/v1.5.0" class="btn-primary" target="_blank" rel="noopener">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Download for Windows (64-bit)</span>
+          <span>Download v1.5.0 (Win / Linux)</span>
         </a>
 
-        <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm?hl=bs-Latn-BA&gl=BA" target="_blank" rel="noopener" class="btn-secondary">
+        <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm" target="_blank" rel="noopener" class="btn-secondary">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M0 0h11v11H0zM13 0h11v11H13zM0 13h11v11H0zM13 13h11v11H13z"/></svg>
           <span>Get from Microsoft Store</span>
         </a>
@@ -103,7 +103,7 @@
         </div>
         <div class="trust-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-          <span>Free Community Tier &amp; Pro Services</span>
+          <span>AGPL-3.0 Open-Core · Free Official Builds</span>
         </div>
       </div>
 
@@ -129,7 +129,7 @@
     <div class="container">
       <div class="section-head">
         <span class="section-tag">ARCHITECTURAL EXCELLENCE</span>
-        <h2 class="section-title">6 Pillars of Next-Gen Culling Speed</h2>
+        <h2 class="section-title">9 Pillars of Next-Gen Culling Speed</h2>
         <p class="section-desc">Say goodbye to the "wait 20 minutes to import, lag for an hour" headache. PhotoSelect re-architects photographic workflows from the ground up.</p>
       </div>
 
@@ -259,6 +259,63 @@
             <img src="assets/images/feature-compare.svg" alt="Compare View AB">
           </div>
         </div>
+
+        <!-- 7. Grid Grouping (Col 4) -->
+        <div class="bento-card bento-col-4">
+          <div>
+            <span class="bento-badge">🧩 New in v1.5.0</span>
+            <h3 class="bento-title">Collapsible Grid Grouping &amp; Batch Actions</h3>
+            <p class="bento-desc">Switch instantly between <strong>None / Person / Burst &amp; Subject / Shoot Date</strong>. Sticky group headers remember fold states per folder and offer one-click <strong>Pick All / Reject All / Keep Best</strong> with full 50-step Undo/Redo.</p>
+            <ul class="feature-bullets">
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Jump groups with <kbd>[</kbd> / <kbd>]</kbd>; fold with <kbd>H</kbd> or <kbd>Shift</kbd>+<kbd>H</kbd></span>
+              </li>
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Live RGB/Luma histogram, global search, lossless 90° rotate &amp; PS/LrC launch</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 8. On-Device AI & NPU/DirectML (Col 4) -->
+        <div class="bento-card bento-col-4">
+          <div>
+            <span class="bento-badge">🧠 On-Device AI Compute</span>
+            <h3 class="bento-title">Person Clustering &amp; NPU / GPU Hot-Swap</h3>
+            <p class="bento-desc">Official builds bundle offline ONNX face clustering, custom similarity embeddings, and eye-focus scoring. Rename subjects, filter by person in a click, and export into per-person folders (group shots go to <code>Group/</code>).</p>
+            <ul class="feature-bullets">
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Hot-switch <strong>Intel AI Boost NPU (Level Zero) / DirectML GPU / CPU</strong> live</span>
+              </li>
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Clean AGPL-3.0 open-core fallback using 64-bit dHash</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 9. NAS/SMB & 4K/8K Video Culling (Col 4) -->
+        <div class="bento-card bento-col-4">
+          <div>
+            <span class="bento-badge">🎬 Storage &amp; Video</span>
+            <h3 class="bento-title">LAN NAS / SMB &amp; 4K/8K Video Culling</h3>
+            <p class="bento-desc">Auto-discover SMB/NAS devices on your LAN with passwords stored safely in the OS keyring. Stream multi-GB camera videos via HTTP 206 (8MB chunks) with zero seek lag.</p>
+            <ul class="feature-bullets">
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Rate &amp; flag while playing (<kbd>J</kbd>/<kbd>L</kbd> ±5s, 0.5x–2.0x speed)</span>
+              </li>
+              <li class="feature-bullet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Export videos to <code>/VIDEO</code> &amp; send rejects safely to OS Trash</span>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -341,7 +398,7 @@
             </div>
 
             <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 8px;">
-              💡 Also supports <code>Ctrl + = / -</code> 4-step High-DPI UI scaling (100%/125%/150%/200%) and <code>Z</code> to toggle eye focus micro-card.
+              💡 Also supports <code>[</code> / <code>]</code> group jump, <code>H</code> / <code>Shift+H</code> fold toggles, <code>R</code> lossless rotate, <code>/</code> global search, <code>Ctrl+Z</code> 50-step Undo, <code>Ctrl + = / -</code> 4-step High-DPI UI scaling, and <code>Z</code> to toggle eye focus micro-card.
             </p>
           </div>
 
@@ -462,8 +519,22 @@
               <td>Requires Cloud Ingestion</td>
             </tr>
             <tr>
+              <td><strong>Grid Person Grouping &amp; Export</strong></td>
+              <td class="highlight-col"><span class="compare-badge-winner">✓ Person / Burst / Date Groups + Folder Export</span></td>
+              <td>Manual collections &amp; face tags</td>
+              <td>Not supported</td>
+              <td>No per-person folder export</td>
+            </tr>
+            <tr>
+              <td><strong>LAN NAS &amp; 4K/8K Video Culling</strong></td>
+              <td class="highlight-col"><span class="compare-badge-winner">✓ SMB Discovery + HTTP 206 Video Stream</span></td>
+              <td>Requires mounting/importing</td>
+              <td>Basic file browsing</td>
+              <td>Still-image focused</td>
+            </tr>
+            <tr>
               <td><strong>Pricing Model</strong></td>
-              <td class="highlight-col"><span class="compare-badge-winner">🎉 Free Community / Commercial Pro</span></td>
+              <td class="highlight-col"><span class="compare-badge-winner">🎉 AGPL-3.0 Open-Core · Free Official Builds</span></td>
               <td>$119+/year (Subscription)</td>
               <td>$249+ (Perpetual License)</td>
               <td>$180+/year (Subscription)</td>
@@ -553,6 +624,12 @@
           <p class="camera-models">All camera straight-out-of-camera JPEGs, phone photos &amp; high-res renders</p>
         </div>
       </div>
+
+      <div style="margin-top: 20px; padding: 14px 20px; border-radius: var(--radius-md); background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: 0.9rem; color: var(--text-secondary);">
+        <strong style="color: var(--accent-cyan);">🎬 Camera Video Support:</strong>
+        <span>.MP4 · .MOV · .M4V · .MKV · .AVI · .WebM · .MTS · .M2TS</span>
+        <span style="opacity: 0.75;">(Sony XAVC-S, Canon MP4/MOV, DJI, Panasonic — zero-lag HTTP 206 8MB chunk streaming)</span>
+      </div>
     </div>
   </section>
 
@@ -577,7 +654,7 @@
           <ul class="download-specs-list">
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Version: v1.1.0 · ~15.4 MB</span>
+              <span>Version: v1.5.0 · Via GitHub Releases</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -585,11 +662,11 @@
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Full WebGL 2.0 Shader engine</span>
+              <span>WebGL 2.0 Shader &amp; on-device AI engine</span>
             </li>
           </ul>
-          <a href="https://github.com/chensiqi2007/photoselect/releases/download/v1.1.0/PhotoSelect-Desktop-v1.1.0-Setup.exe" class="btn-primary" style="width: 100%; justify-content: center;" download>
-            <span>Download Installer (.exe)</span>
+          <a href="https://github.com/chensiqi2007/photoselect/releases/tag/v1.5.0" target="_blank" rel="noopener" class="btn-primary" style="width: 100%; justify-content: center;">
+            <span>Open v1.5.0 Release Page</span>
           </a>
         </div>
 
@@ -603,7 +680,7 @@
           <ul class="download-specs-list">
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Microsoft Verified MSIX Package</span>
+              <span>MSIX v1.5.0.0 · ~55.5 MB (AI bundled)</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -614,7 +691,7 @@
               <span>Clean sandboxed uninstallation</span>
             </li>
           </ul>
-          <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm?hl=bs-Latn-BA&gl=BA" target="_blank" rel="noopener" class="btn-secondary" style="width: 100%; justify-content: center;">
+          <a href="https://apps.microsoft.com/detail/9mwnhgc08xkm" target="_blank" rel="noopener" class="btn-secondary" style="width: 100%; justify-content: center;">
             <span>Get from Microsoft Store</span>
           </a>
         </div>
@@ -629,11 +706,11 @@
           <ul class="download-specs-list">
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Linux Debian/Ubuntu: .deb (18MB)</span>
+              <span>Debian/Ubuntu: .deb (v1.5.0 · ~98 MB)</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Linux Fedora/RHEL: .rpm (16MB)</span>
+              <span>Fedora/RHEL: .rpm (v1.5.0 · ~98 MB)</span>
             </li>
           </ul>
           <div style="display: flex; gap: 8px;">
@@ -707,7 +784,7 @@
             <span class="faq-toggle-icon">+</span>
           </button>
           <div class="faq-answer">
-            <strong>100% NO. Everything runs locally and offline.</strong> PhotoSelect bundles Google's MediaPipe Face Landmarker model compiled to WebAssembly. All 468 facial landmark coordinates, 100% eye crops, and sharpness metrics are evaluated entirely in your local RAM/GPU. No client portrait photos or biometric data ever touch an external server.
+            <strong>100% NO. Core AI runs locally and offline.</strong> PhotoSelect combines offline MediaPipe Face Landmarker (WebAssembly) with bundled local ONNX models in official builds for person clustering, similarity embeddings, and eye-focus scoring—with optional Intel® AI Boost NPU (Level Zero) and DirectML GPU acceleration. No client portraits or biometric vectors leave your computer. (Optional OpenAI-compatible vision assistance only runs if you explicitly configure your own API endpoint.)
           </div>
         </div>
 
@@ -723,11 +800,11 @@
 
         <div class="faq-item">
           <button class="faq-question">
-            <span>What is the pricing model, and will PhotoSelect offer commercial plans?</span>
+            <span>Is PhotoSelect open source? How do official builds differ?</span>
             <span class="faq-toggle-icon">+</span>
           </button>
           <div class="faq-answer">
-            PhotoSelect follows a "Free Community Tier + Commercial Pro Services" model. Core desktop capabilities—zero-import browsing, WebGL focus peaking, and offline eye sharpness inspection—are freely accessible. For studio teams needing cloud proofing galleries, multi-seat project sync, and guaranteed SLA enterprise support, we offer commercial PhotoSelect Pro licenses.
+            PhotoSelect uses a clear <strong>Open-Core architecture</strong>. The public GitHub repository is licensed under <strong>AGPL-3.0</strong> and includes the desktop app, zero-import RAW decoder pipeline, WebGL viewport, XMP sidecar sync, LAN NAS discovery, and 64-bit dHash fallback. Proprietary ONNX model weights and NPU/DirectML inference kernels remain closed-source; downloading the official prebuilt releases (Microsoft Store or GitHub Releases) gives you full on-device AI acceleration for free.
           </div>
         </div>
       </div>
@@ -774,9 +851,9 @@
         <div class="footer-col">
           <h5>Downloads</h5>
           <ul>
-            <li><a href="https://github.com/chensiqi2007/photoselect/releases/download/v1.1.0/PhotoSelect-Desktop-v1.1.0-Setup.exe" download>Windows Installer (.exe)</a></li>
-            <li><a href="https://apps.microsoft.com/detail/9mwnhgc08xkm?hl=bs-Latn-BA&gl=BA" target="_blank" rel="noopener">Microsoft Store Package</a></li>
-            <li><a href="https://github.com/chensiqi2007/photoselect/releases" target="_blank" rel="noopener">Linux Releases (.deb/.rpm)</a></li>
+            <li><a href="https://github.com/chensiqi2007/photoselect/releases/tag/v1.5.0" target="_blank" rel="noopener">v1.5.0 Releases (Win/Linux)</a></li>
+            <li><a href="https://apps.microsoft.com/detail/9mwnhgc08xkm" target="_blank" rel="noopener">Microsoft Store Package</a></li>
+            <li><a href="https://github.com/chensiqi2007/photoselect/releases" target="_blank" rel="noopener">All Releases</a></li>
           </ul>
         </div>
 

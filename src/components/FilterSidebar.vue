@@ -14,6 +14,11 @@ import {
   Search,
   ArrowUpDown,
   X,
+  Server,
+  Plus,
+  Settings2,
+  Sparkles,
+  Loader2,
 } from "lucide-vue-next";
 import { usePhotoStore } from "../stores/photoStore";
 import { useI18n } from "../i18n";
@@ -57,11 +62,12 @@ const handleConfirmTrashRejected = async () => {
 
 onMounted(async () => {
   await store.loadMountPoints();
+  await store.loadNetworkDevices();
   await store.loadRecentWorkspaces();
 });
 
 const selectSmartCollection = (
-  type: "all" | "picked" | "rejected" | "unflagged" | "five_star" | "videos"
+  type: "all" | "best" | "picked" | "rejected" | "unflagged" | "five_star" | "videos"
 ) => {
   store.setSmartCollection(type);
 };
@@ -119,6 +125,15 @@ const toggleColorLabel = (color: ColorLabel) => {
             <span class="font-mono text-[10px]">{{ store.filter.sort_order === 'asc' ? '升' : '降' }}</span>
           </button>
         </div>
+        <!-- 一键清除筛选提示胶囊 -->
+        <button
+          v-if="store.hasActiveFilters"
+          @click="store.resetFilters()"
+          class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] bg-[#0A84FF]/15 hover:bg-[#0A84FF]/25 border border-[#0A84FF]/30 text-[11px] text-[#64D2FF] font-medium cursor-pointer transition-all"
+        >
+          <span>当前已筛选 ({{ store.filteredGroups.length }} / {{ store.groups.length }})</span>
+          <X class="w-3 h-3" />
+        </button>
       </div>
 
       <div>
@@ -155,6 +170,65 @@ const toggleColorLabel = (color: ColorLabel) => {
         </div>
       </div>
 
+      <!-- 网络设备 / NAS -->
+      <div>
+        <div class="flex items-center justify-between text-[11px] font-semibold text-[#8E8E93] px-1.5 mb-2">
+          <span>{{ t.sidebar.networkDevices }}</span>
+          <div class="flex items-center space-x-1">
+            <button
+              @click="store.loadNetworkDevices()"
+              class="p-0.5 rounded hover:bg-white/[0.08] hover:text-[#F5F5F7] transition-colors cursor-pointer"
+              title="刷新网络设备列表"
+            >
+              <RefreshCw class="w-3 h-3 text-[#8E8E93] hover:text-[#F5F5F7]" />
+            </button>
+            <button
+              @click="store.openNetworkModal(null)"
+              class="p-0.5 rounded hover:bg-white/[0.08] hover:text-[#F5F5F7] transition-colors cursor-pointer"
+              :title="t.network.addTitle"
+            >
+              <Plus class="w-3.5 h-3.5 text-[#30D158]" />
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-0.5">
+          <div
+            v-for="dev in store.networkDevices"
+            :key="dev.id"
+            class="group flex items-center space-x-1 rounded-[9px] transition-all"
+            :class="store.currentFolderPath && dev.path && store.currentFolderPath.toLowerCase().startsWith(dev.path.toLowerCase())
+              ? 'bg-white/[0.12] text-white'
+              : 'text-[#98989D] hover:bg-white/[0.06] hover:text-[#F5F5F7]'"
+          >
+            <button
+              @click="store.connectAndOpenNetworkDevice(dev)"
+              class="flex-1 min-w-0 flex items-center space-x-2 px-2.5 py-1.5 text-left text-[11px] cursor-pointer"
+              :title="dev.path"
+            >
+              <Server class="w-3.5 h-3.5 text-[#30D158] flex-shrink-0" />
+              <span class="truncate font-medium">{{ dev.name }}</span>
+            </button>
+            <button
+              @click.stop="store.openNetworkModal(dev)"
+              class="opacity-0 group-hover:opacity-100 p-1 mr-1 rounded hover:bg-white/[0.12] text-[#8E8E93] hover:text-white transition-opacity cursor-pointer"
+              :title="t.network.editTitle"
+            >
+              <Settings2 class="w-3 h-3" />
+            </button>
+          </div>
+
+          <button
+            v-if="store.networkDevices.length === 0"
+            @click="store.openNetworkModal(null)"
+            class="w-full flex items-center space-x-2 px-2.5 py-1.5 rounded-[9px] border border-dashed border-white/[0.1] text-[10px] text-[#8E8E93] hover:text-[#F5F5F7] hover:border-[#30D158]/40 transition-colors cursor-pointer"
+          >
+            <Server class="w-3 h-3 text-[#30D158]/80" />
+            <span>{{ t.network.connectCta }}</span>
+          </button>
+        </div>
+      </div>
+
       <!-- 智能分类集合 (Smart Collections) -->
       <div>
         <div class="text-[11px] font-semibold text-[#8E8E93] px-1.5 mb-2">
@@ -184,17 +258,17 @@ const toggleColorLabel = (color: ColorLabel) => {
           <button
             @click="selectSmartCollection('videos')"
             :class="[
-              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all cursor-pointer text-xs',
+              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] transition-all cursor-pointer text-xs',
               store.filter.smart_collection === 'videos'
-                ? 'bg-[#22222A] text-purple-400 font-semibold border border-purple-500/30 shadow-sm'
-                : 'text-[#8E8E98] hover:bg-[#1C1C22] hover:text-[#F4F4F5] border border-transparent',
+                ? 'bg-purple-500/20 text-purple-300 font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-purple-500/30'
+                : 'text-[#98989D] hover:bg-white/[0.06] hover:text-[#F5F5F7]',
             ]"
           >
             <div class="flex items-center space-x-2">
               <Video class="w-3.5 h-3.5 text-purple-400" />
               <span>{{ t.sidebar.videos }}</span>
             </div>
-            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded bg-purple-500/15 border border-purple-500/20 text-purple-400 font-bold">
+            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-purple-500/15 text-purple-300 font-semibold">
               {{ store.smartCounts.videos }}
             </span>
           </button>
@@ -203,18 +277,37 @@ const toggleColorLabel = (color: ColorLabel) => {
           <button
             @click="selectSmartCollection('picked')"
             :class="[
-              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all cursor-pointer text-xs',
+              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] transition-all cursor-pointer text-xs',
               store.filter.smart_collection === 'picked'
-                ? 'bg-[#22222A] text-emerald-400 font-semibold border border-emerald-500/30 shadow-sm'
-                : 'text-[#8E8E98] hover:bg-[#1C1C22] hover:text-[#F4F4F5] border border-transparent',
+                ? 'bg-[#30D158]/15 text-[#30D158] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-[#30D158]/30'
+                : 'text-[#98989D] hover:bg-white/[0.06] hover:text-[#F5F5F7]',
             ]"
           >
             <div class="flex items-center space-x-2">
-              <BookmarkCheck class="w-3.5 h-3.5 text-emerald-400" />
+              <BookmarkCheck class="w-3.5 h-3.5 text-[#30D158]" />
               <span>{{ t.sidebar.picked }}</span>
             </div>
-            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/20 text-emerald-400 font-bold">
+            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-[#30D158]/15 text-[#30D158] font-semibold">
               {{ store.smartCounts.picked }}
+            </span>
+          </button>
+
+          <!-- 最佳精选 Best Shots -->
+          <button
+            @click="selectSmartCollection('best')"
+            :class="[
+              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] transition-all cursor-pointer text-xs',
+              store.filter.smart_collection === 'best'
+                ? 'bg-amber-400/20 text-amber-300 font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-amber-400/35'
+                : 'text-[#98989D] hover:bg-white/[0.06] hover:text-[#F5F5F7]',
+            ]"
+          >
+            <div class="flex items-center space-x-2">
+              <Sparkles class="w-3.5 h-3.5 text-amber-400" />
+              <span>{{ t.sidebar.bestShots }}</span>
+            </div>
+            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400/15 text-amber-300 font-semibold">
+              {{ store.smartCounts.best }}
             </span>
           </button>
 
@@ -222,17 +315,17 @@ const toggleColorLabel = (color: ColorLabel) => {
           <button
             @click="selectSmartCollection('five_star')"
             :class="[
-              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all cursor-pointer text-xs',
+              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] transition-all cursor-pointer text-xs',
               store.filter.smart_collection === 'five_star'
-                ? 'bg-[#22222A] text-amber-400 font-semibold border border-amber-400/30 shadow-sm'
-                : 'text-[#8E8E98] hover:bg-[#1C1C22] hover:text-[#F4F4F5] border border-transparent',
+                ? 'bg-amber-400/15 text-amber-300 font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-amber-400/30'
+                : 'text-[#98989D] hover:bg-white/[0.06] hover:text-[#F5F5F7]',
             ]"
           >
             <div class="flex items-center space-x-2">
               <Star class="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
               <span>{{ t.sidebar.fiveStar }}</span>
             </div>
-            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded bg-amber-400/15 border border-amber-400/20 text-amber-400 font-bold">
+            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400/15 text-amber-300 font-semibold">
               {{ store.smartCounts.five_star }}
             </span>
           </button>
@@ -241,17 +334,17 @@ const toggleColorLabel = (color: ColorLabel) => {
           <button
             @click="selectSmartCollection('rejected')"
             :class="[
-              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all cursor-pointer text-xs',
+              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] transition-all cursor-pointer text-xs',
               store.filter.smart_collection === 'rejected'
-                ? 'bg-[#22222A] text-rose-400 font-semibold border border-rose-500/30 shadow-sm'
-                : 'text-[#8E8E98] hover:bg-[#1C1C22] hover:text-[#F4F4F5] border border-transparent',
+                ? 'bg-[#FF453A]/15 text-[#FF6961] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-[#FF453A]/30'
+                : 'text-[#98989D] hover:bg-white/[0.06] hover:text-[#F5F5F7]',
             ]"
           >
             <div class="flex items-center space-x-2">
-              <Trash2 class="w-3.5 h-3.5 text-rose-400" />
+              <Trash2 class="w-3.5 h-3.5 text-[#FF453A]" />
               <span>{{ t.sidebar.rejected }}</span>
             </div>
-            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded bg-rose-500/15 border border-rose-500/20 text-rose-400 font-bold">
+            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-[#FF453A]/15 text-[#FF6961] font-semibold">
               {{ store.smartCounts.rejected }}
             </span>
           </button>
@@ -260,29 +353,42 @@ const toggleColorLabel = (color: ColorLabel) => {
           <button
             @click="selectSmartCollection('unflagged')"
             :class="[
-              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all cursor-pointer text-xs',
+              'w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] transition-all cursor-pointer text-xs',
               store.filter.smart_collection === 'unflagged'
-                ? 'bg-[#22222A] text-white font-semibold border border-[#2E2E38] shadow-sm'
-                : 'text-[#8E8E98] hover:bg-[#1C1C22] hover:text-[#F4F4F5] border border-transparent',
+                ? 'bg-white/[0.12] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                : 'text-[#98989D] hover:bg-white/[0.06] hover:text-[#F5F5F7]',
             ]"
           >
             <div class="flex items-center space-x-2">
-              <CircleHelp class="w-3.5 h-3.5 text-[#8E8E98]" />
+              <CircleHelp class="w-3.5 h-3.5 text-[#8E8E93]" />
               <span>{{ t.sidebar.unflagged }}</span>
             </div>
-            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded bg-white/5 text-[#8E8E98]">
+            <span class="tabular-nums font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-white/[0.07] text-[#98989D]">
               {{ store.smartCounts.unflagged }}
             </span>
+          </button>
+
+          <!-- 一键筛出所有最佳照片 -->
+          <button
+            v-if="store.groups.length > 0"
+            @click="store.selectAllBestPhotos()"
+            :disabled="store.isPickingAllBest"
+            class="mt-1.5 w-full flex items-center justify-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/35 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+            :title="t.grid.pickAllBestTip"
+          >
+            <Loader2 v-if="store.isPickingAllBest" class="w-3.5 h-3.5 animate-spin" />
+            <Sparkles v-else class="w-3.5 h-3.5" />
+            <span>{{ store.isPickingAllBest ? t.grid.pickingAllBest : t.grid.pickAllBest }}</span>
           </button>
         </div>
       </div>
 
       <!-- 色彩标签选择器 (Color Labels) -->
       <div>
-        <div class="text-[10px] font-bold text-[#71717A] uppercase tracking-wider mb-2">
+        <div class="text-[11px] font-semibold text-[#8E8E93] px-1.5 mb-2">
           {{ t.sidebar.colorLabels }}
         </div>
-        <div class="flex items-center justify-between px-2 py-1.5 bg-[#121214] rounded-lg border border-[#26262C]">
+        <div class="flex items-center justify-between px-2.5 py-2 bg-black/25 rounded-[10px] border border-white/[0.08]">
           <button
             v-for="color in (['red', 'yellow', 'green', 'blue', 'purple'] as ColorLabel[])"
             :key="color"
@@ -305,8 +411,8 @@ const toggleColorLabel = (color: ColorLabel) => {
 
       <!-- 最近访问目录 -->
       <div v-if="store.recentWorkspaces.length > 0">
-        <div class="text-[10px] font-bold text-[#71717A] uppercase tracking-wider mb-2 flex items-center space-x-1">
-          <Clock class="w-3 h-3 text-[#71717A]" />
+        <div class="text-[11px] font-semibold text-[#8E8E93] px-1.5 mb-2 flex items-center space-x-1.5">
+          <Clock class="w-3 h-3 text-[#8E8E93]" />
           <span>{{ t.sidebar.recentWorkspaces }}</span>
         </div>
         <div class="space-y-1">
