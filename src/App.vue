@@ -37,6 +37,7 @@ const isDragOver = ref(false);
 let unlistenDragDrop: (() => void) | null = null;
 let unlistenAiProgress: UnlistenFn | null = null;
 let unlistenEnhancedProgress: UnlistenFn | null = null;
+let unlistenOllamaInstallProgress: UnlistenFn | null = null;
 
 const handleSelectFolder = async () => {
   try {
@@ -68,6 +69,9 @@ onMounted(async () => {
     });
     unlistenEnhancedProgress = await listen("enhanced-model-progress", (event) => {
       store.consumeEnhancedModelProgress(event.payload as any);
+    });
+    unlistenOllamaInstallProgress = await listen("ollama-install-progress", (event) => {
+      store.consumeOllamaInstallProgress(event.payload as any);
     });
   } catch (error) {
     console.warn("AI 设置初始化失败:", error);
@@ -121,6 +125,7 @@ onUnmounted(() => {
   }
   if (unlistenAiProgress) unlistenAiProgress();
   if (unlistenEnhancedProgress) unlistenEnhancedProgress();
+  if (unlistenOllamaInstallProgress) unlistenOllamaInstallProgress();
 });
 </script>
 
@@ -185,7 +190,7 @@ onUnmounted(() => {
                         : 'bg-white/[0.08] border-white/[0.1] text-[#AEAEB2]'
                     ]"
                   >
-                    v1.4.1
+                    v{{ store.appVersion }}
                   </span>
                 </div>
 

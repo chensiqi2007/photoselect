@@ -115,15 +115,54 @@ const formatBytes = (bytes: number) => {
   return `${(bytes / (1024 * 1024)).toFixed(0)} MB`;
 };
 
-const refreshLocalVlm = async () => {
+const autoStartAttempted = ref(false);
+
+const refreshLocalVlm = async (allowAutoStart = false) => {
   vlmProbing.value = true;
   vlmError.value = "";
   try {
-    await store.probeLocalVlm();
+    const status = await store.probeLocalVlm();
+    if (
+      allowAutoStart &&
+      !autoStartAttempted.value &&
+      status &&
+      !status.ollamaRunning &&
+      status.ollamaBinaryFound
+    ) {
+      autoStartAttempted.value = true;
+      await handleStartOllama(true);
+    }
   } catch (err) {
     vlmError.value = String(err);
   } finally {
     vlmProbing.value = false;
+  }
+};
+
+const handleStartOllama = async (silent = false) => {
+  vlmError.value = "";
+  if (!silent) aiMessage.value = "";
+  try {
+    const st = await store.startOllama();
+    if (st?.ollamaRunning && !silent) {
+      aiMessage.value =
+        st.ollamaSource === "bundled" || st.ollamaSource === "managed"
+          ? "内置 Ollama 已在后台静默启动"
+          : "Ollama 已在后台静默启动";
+    }
+  } catch (err) {
+    vlmError.value = String(err);
+  }
+};
+
+const handleInstallOllama = async () => {
+  vlmError.value = "";
+  aiMessage.value = "";
+  try {
+    await store.installManagedOllama();
+    aiMessage.value = "内置 Ollama 已自动安装并在后台启动，现在可一键下载增强模型";
+  } catch (err) {
+    vlmError.value = String(err);
   }
 };
 
@@ -204,7 +243,7 @@ onMounted(async () => {
     showCloudConfig.value = Boolean(
       store.aiSettings?.baseUrl && !store.aiSettings.isLocalEndpoint && store.aiSettings.enabled
     );
-    await refreshLocalVlm();
+    await refreshLocalVlm(true);
 
     if (store.settingsScrollSection === "dual-model") {
       store.settingsScrollSection = "";
@@ -756,7 +795,7 @@ const handleClearExternalEditor = async () => {
               </p>
             </div>
             <button
-              @click="refreshLocalVlm"
+              @click="refreshLocalVlm(false)"
               :disabled="vlmProbing"
               class="flex items-center space-x-1 px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer transition-colors disabled:opacity-50"
               :class="
@@ -879,24 +918,85 @@ const handleClearExternalEditor = async () => {
                 : 'bg-[#141418] border-[#26262E]'
             "
           >
-            <div class="flex items-center justify-between text-[11px]">
-              <span class="font-medium">可选增强视觉大模型（本地 Ollama）</span>
-              <span
-                class="px-2 py-0.5 rounded-full font-mono text-[10px]"
-                :class="
-                  store.localVlmStatus?.ollamaRunning
-                    ? 'bg-emerald-500/15 text-emerald-400'
-                    : 'bg-amber-500/15 text-amber-400'
-                "
-              >
-                {{
-                  store.localVlmStatus?.ollamaRunning
-                    ? "Ollama 已连接"
-                    : store.localVlmStatus?.ollamaBinaryFound
-                      ? "未启动 (请先打开 Ollama)"
-                      : "未检测到 Ollama"
-                }}
-              </span>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="font-medium">可选增强视觉大模型（内置托管 Ollama）</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span
+                  class="px-2 py-0.5 rounded-full font-mono text-[10px]"
+                  :class="
+                    store.localVlmStatus?.ollamaRunning
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : store.ollamaStarting || store.ollamaInstalling
+                        ? 'bg-sky-500/15 text-sky-400'
+                        : store.localVlmStatus?.ollamaBinaryFound
+                          ? 'bg-amber-500/15 text-amber-400'
+                          : 'bg-sky-500/15 text-sky-400'
+                  "
+                >
+                  {{
+                    store.localVlmStatus?.ollamaRunning
+                      ? store.localVlmStatus.ollamaSource === "bundled" ||
+                        store.localVlmStatus.ollamaSource === "managed"
+                        ? "内置 Ollama 运行中"
+                        : "Ollama 已连接"
+                      : store.ollamaInstalling
+                        ? "正在自动安装..."
+                        : store.ollamaStarting
+                          ? "正在后台启动..."
+                          : store.localVlmStatus?.ollamaBinaryFound
+                            ? "待后台启动"
+                            : "未安装内置引擎"
+                  }}
+                </span>
+                <button
+                  v-if="
+                    store.localVlmStatus &&
+                    !store.localVlmStatus.ollamaRunning &&
+                    store.localVlmStatus.ollamaBinaryFound &&
+                    !store.ollamaStarting
+                  "
+                  @click="handleStartOllama(false)"
+                  class="px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-[10px] font-medium transition-colors cursor-pointer"
+                >
+                  后台启动
+                </button>
+                <button
+                  v-else-if="
+                    store.localVlmStatus &&
+                    !store.localVlmStatus.ollamaRunning &&
+                    !store.localVlmStatus.ollamaBinaryFound &&
+                    !store.ollamaInstalling
+                  "
+                  @click="handleInstallOllama"
+                  class="px-2 py-0.5 rounded-full bg-[#0A84FF] hover:bg-[#0077ED] text-white text-[10px] font-medium transition-colors cursor-pointer"
+                >
+                  自动安装并启动
+                </button>
+              </div>
+            </div>
+
+            <!-- 内置 Ollama 自动安装进度条 -->
+            <div
+              v-if="store.ollamaInstalling && store.ollamaInstallProgress"
+              class="rounded-lg border border-sky-500/30 bg-sky-500/10 p-2.5 space-y-1.5"
+            >
+              <div class="flex justify-between gap-2 text-[10.5px] font-mono text-sky-300">
+                <span class="truncate">{{ store.ollamaInstallProgress.status }}</span>
+                <span v-if="store.ollamaInstallProgress.total > 0" class="shrink-0">
+                  {{ store.ollamaInstallProgress.percent.toFixed(1) }}%
+                </span>
+              </div>
+              <div class="h-1.5 rounded-full bg-black/30 overflow-hidden">
+                <div
+                  class="h-full bg-sky-400 transition-all duration-150"
+                  :style="{
+                    width:
+                      store.ollamaInstallProgress.total > 0
+                        ? `${store.ollamaInstallProgress.percent}%`
+                        : '35%',
+                  }"
+                ></div>
+              </div>
             </div>
 
             <div class="space-y-2">
@@ -1006,7 +1106,11 @@ const handleClearExternalEditor = async () => {
                   <button
                     v-else
                     @click="handleDownloadPreset(preset.id)"
-                    :disabled="!store.localVlmStatus?.ollamaRunning || !!store.enhancedModelDownloading"
+                    :disabled="
+                      (!store.localVlmStatus?.ollamaRunning && !store.localVlmStatus?.ollamaBinaryFound) ||
+                      !!store.enhancedModelDownloading ||
+                      store.ollamaInstalling
+                    "
                     class="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-[#0A84FF] hover:bg-[#0077ED] disabled:opacity-40 text-white text-[11px] font-medium transition-colors cursor-pointer"
                   >
                     <Download class="w-3 h-3" />
@@ -1017,11 +1121,18 @@ const handleClearExternalEditor = async () => {
             </div>
 
             <p
-              v-if="store.localVlmStatus && !store.localVlmStatus.ollamaRunning"
+              v-if="store.localVlmStatus && !store.localVlmStatus.ollamaRunning && store.localVlmStatus.ollamaBinaryFound"
               class="text-[10.5px] leading-relaxed"
               :class="store.theme === 'light' ? 'text-zinc-500' : 'text-zinc-400'"
             >
-              提示：请先安装并启动 Ollama（<span class="font-mono">ollama.com</span>），启动后点击右上角「刷新」即可一键下载 Qwen / Gemma 增强模型。不下载完全不影响内置小模型正常使用。
+              已检测到本地 Ollama 引擎：点击「后台启动」或直接点击任意模型「下载」即可静默拉起后台服务（应用退出时仅关闭自启进程，不影响您手动运行的 Ollama）。
+            </p>
+            <p
+              v-else-if="store.localVlmStatus && !store.localVlmStatus.ollamaRunning && !store.localVlmStatus.ollamaBinaryFound"
+              class="text-[10.5px] leading-relaxed"
+              :class="store.theme === 'light' ? 'text-zinc-500' : 'text-zinc-400'"
+            >
+              因 GPU/CUDA 推理运行库约 2.7 GB，安装包已保持精简。点击「自动安装并启动」将免管理员权限自动部署至 <span class="font-mono break-all">{{ store.localVlmStatus.ollamaManagedDir }}</span> 并后台运行。不安装完全不影响内置小模型离线使用。
             </p>
             <p v-if="vlmError" class="text-[11px] text-rose-400 break-words">{{ vlmError }}</p>
           </div>

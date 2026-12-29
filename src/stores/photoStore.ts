@@ -71,11 +71,23 @@ export interface LocalVlmModelInfo {
 export interface LocalVlmStatus {
   ollamaRunning: boolean;
   ollamaBinaryFound: boolean;
+  ollamaSource: "running_external" | "bundled" | "managed" | "system" | "none" | string;
+  ollamaPath: string | null;
+  ollamaManagedDir: string;
   endpoint: string;
   detectedVramMb: number;
   recommendedVramProfile: string;
   installedModels: LocalVlmModelInfo[];
   presets: EnhancedModelPreset[];
+  error: string | null;
+}
+
+export interface OllamaInstallProgress {
+  status: string;
+  completed: number;
+  total: number;
+  percent: number;
+  done: boolean;
   error: string | null;
 }
 
@@ -228,6 +240,9 @@ export const usePhotoStore = defineStore("photo", {
     aiSelectionPanelOpen: false as boolean,
     aiSettings: null as AiSelectionSettings | null,
     localVlmStatus: null as LocalVlmStatus | null,
+    ollamaStarting: false as boolean,
+    ollamaInstalling: false as boolean,
+    ollamaInstallProgress: null as OllamaInstallProgress | null,
     enhancedModelDownloading: "" as string,
     enhancedModelProgress: null as EnhancedModelProgress | null,
     aiSelectionBusy: false as boolean,
@@ -705,6 +720,51 @@ export const usePhotoStore = defineStore("photo", {
         console.warn("探测本地增强模型服务失败:", err);
       }
       return this.localVlmStatus;
+    },
+
+    async startOllama() {
+      this.ollamaStarting = true;
+      try {
+        this.localVlmStatus = await invoke<LocalVlmStatus>("ensure_ollama_running");
+        return this.localVlmStatus;
+      } finally {
+        this.ollamaStarting = false;
+      }
+    },
+
+    async installManagedOllama() {
+      this.ollamaInstalling = true;
+      this.ollamaInstallProgress = {
+        status: "准备下载内置 Ollama 引擎...",
+        completed: 0,
+        total: 0,
+        percent: 0,
+        done: false,
+        error: null,
+      };
+      try {
+        this.localVlmStatus = await invoke<LocalVlmStatus>("install_managed_ollama");
+        return this.localVlmStatus;
+      } catch (err) {
+        this.ollamaInstallProgress = {
+          status: "安装失败",
+          completed: 0,
+          total: 0,
+          percent: 0,
+          done: true,
+          error: String(err),
+        };
+        throw err;
+      } finally {
+        this.ollamaInstalling = false;
+      }
+    },
+
+    consumeOllamaInstallProgress(progress: OllamaInstallProgress) {
+      this.ollamaInstallProgress = progress;
+      if (progress.done && !progress.error) {
+        this.ollamaInstalling = false;
+      }
     },
 
     async pullEnhancedModel(modelTag: string) {

@@ -6,8 +6,10 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Cursor;
-use std::path::Path;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
@@ -21,6 +23,163 @@ const CLOUD_MAX_EDGE: u32 = 768;
 const DEFAULT_OLLAMA_ORIGIN: &str = "http://127.0.0.1:11434";
 
 static DETECTED_VRAM_MB: OnceLock<u64> = OnceLock::new();
+static MANAGED_OLLAMA_CHILD: OnceLock<Mutex<Option<(Child, &'static str)>>> = OnceLock::new();
+static OLLAMA_INSTALLING: AtomicBool = AtomicBool::new(false);
+static OLLAMA_STARTING: AtomicBool = AtomicBool::new(false);
+
+fn managed_ollama_state() -> &'static Mutex<Option<(Child, &'static str)>> {
+    MANAGED_OLLAMA_CHILD.get_or_init(|| Mutex::new(None))
+}
+
+fn active_managed_source() -> Option<&'static str> {
+    let mut guard = managed_ollama_state().lock().ok()?;
+    if let Some((ref mut child, source)) = *guard {
+        match child.try_wait() {
+            Ok(None) => return Some(source),
+            _ => {
+                *guard = None;
+            }
+        }
+    }
+    None
+}
+
+/// 应用退出时仅停止由 PhotoSelect 自己启动的 Ollama 后台进程，绝不杀用户预装的外部 Ollama
+pub fn stop_managed_ollama() {
+    if let Some(lock) = MANAGED_OLLAMA_CHILD.get() {
+        if let Ok(mut guard) = lock.lock() {
+            if let Some((mut child, _source)) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+}
+
+/// 返回内置/托管 Ollama 安装目录（免 UAC，不污染系统目录）
+pub fn managed_ollama_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            return PathBuf::from(local_app_data)
+                .join("PhotoSelect")
+                .join("ollama");
+        }
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            return PathBuf::from(profile)
+                .join(".photoselect")
+                .join("ollama");
+        }
+        PathBuf::from("ollama")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+            if !xdg.trim().is_empty() {
+                return PathBuf::from(xdg).join("PhotoSelect").join("ollama");
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("PhotoSelect")
+                .join("ollama");
+        }
+        PathBuf::from("/tmp/photoselect-ollama")
+    }
+}
+
+fn ollama_exe_candidates_in_dir(base: &Path) -> Vec<PathBuf> {
+    let exe = if cfg!(windows) { "ollama.exe" } else { "ollama" };
+    vec![base.join(exe), base.join("bin").join(exe)]
+}
+
+/// 按优先级探测本地 Ollama 可执行文件：bundled → managed → system
+pub fn resolve_ollama_binary() -> Option<(PathBuf, &'static str)> {
+    // 1. 随安装包附带目录 (<exe_dir>/ollama/)
+    if let Ok(cur_exe) = std::env::current_exe() {
+        if let Some(dir) = cur_exe.parent() {
+            let bundled = dir.join("ollama");
+            for cand in ollama_exe_candidates_in_dir(&bundled) {
+                if cand.is_file() {
+                    return Some((cand, "bundled"));
+                }
+            }
+        }
+    }
+
+    // 2. 应用托管自动安装目录 (%LOCALAPPDATA%\PhotoSelect\ollama\ / ~/.local/share/PhotoSelect/ollama/)
+    let managed = managed_ollama_dir();
+    for cand in ollama_exe_candidates_in_dir(&managed) {
+        if cand.is_file() {
+            return Some((cand, "managed"));
+        }
+    }
+
+    // 3. 用户系统已安装的 Ollama
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let p = Path::new(&local_app_data)
+                .join("Programs")
+                .join("Ollama")
+                .join("ollama.exe");
+            if p.is_file() {
+                return Some((p, "system"));
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        for p in ["/usr/local/bin/ollama", "/usr/bin/ollama"] {
+            let pb = PathBuf::from(p);
+            if pb.is_file() {
+                return Some((pb, "system"));
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            let p = Path::new(&home).join(".ollama").join("bin").join("ollama");
+            if p.is_file() {
+                return Some((p, "system"));
+            }
+        }
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        let exe_name = if cfg!(windows) { "ollama.exe" } else { "ollama" };
+        for dir in path_var.split(sep) {
+            if !dir.is_empty() {
+                let cand = Path::new(dir).join(exe_name);
+                if cand.is_file() {
+                    return Some((cand, "system"));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn ollama_host_from_origin(origin: &str) -> String {
+    if let Ok(parsed) = reqwest::Url::parse(origin) {
+        let host = parsed.host_str().unwrap_or("127.0.0.1");
+        let port = parsed.port().unwrap_or(11434);
+        return format!("{host}:{port}");
+    }
+    "127.0.0.1:11434".to_string()
+}
+
+fn is_allowed_ollama_download_host(host: &str) -> bool {
+    let h = host.to_ascii_lowercase();
+    h == "github.com"
+        || h.ends_with(".github.com")
+        || h == "githubusercontent.com"
+        || h.ends_with(".githubusercontent.com")
+        || h == "ollama.com"
+        || h.ends_with(".ollama.com")
+        || h.ends_with(".amazonaws.com")
+        || h.ends_with(".r2.cloudflarestorage.com")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct VramRuntimeParams {
@@ -188,11 +347,25 @@ pub struct LocalVlmModelInfo {
 pub struct LocalVlmStatus {
     pub ollama_running: bool,
     pub ollama_binary_found: bool,
+    pub ollama_source: String,
+    pub ollama_path: Option<String>,
+    pub ollama_managed_dir: String,
     pub endpoint: String,
     pub detected_vram_mb: u64,
     pub recommended_vram_profile: String,
     pub installed_models: Vec<LocalVlmModelInfo>,
     pub presets: Vec<EnhancedModelPreset>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OllamaInstallProgress {
+    pub status: String,
+    pub completed: u64,
+    pub total: u64,
+    pub percent: f32,
+    pub done: bool,
     pub error: Option<String>,
 }
 
@@ -323,31 +496,6 @@ fn find_preset(tag: &str) -> Option<EnhancedModelPreset> {
     preset_catalog(detect_gpu_vram_mb())
         .into_iter()
         .find(|p| p.id == tag || p.specialized_id == tag)
-}
-
-fn detect_ollama_binary() -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let p = Path::new(&local_app_data)
-                .join("Programs")
-                .join("Ollama")
-                .join("ollama.exe");
-            if p.exists() {
-                return true;
-            }
-        }
-    }
-    if let Ok(path_var) = std::env::var("PATH") {
-        let sep = if cfg!(windows) { ';' } else { ':' };
-        let exe_name = if cfg!(windows) { "ollama.exe" } else { "ollama" };
-        for dir in path_var.split(sep) {
-            if !dir.is_empty() && Path::new(dir).join(exe_name).exists() {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 fn key_entry() -> Result<Entry> {
@@ -487,10 +635,446 @@ pub fn save_settings(
     load_settings(db)
 }
 
+async fn is_ollama_endpoint_alive(endpoint: &str) -> bool {
+    let Ok(client) = Client::builder()
+        .timeout(Duration::from_millis(1500))
+        .connect_timeout(Duration::from_millis(1000))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+    else {
+        return false;
+    };
+    matches!(
+        client.get(format!("{}/api/tags", endpoint)).send().await,
+        Ok(resp) if resp.status().is_success()
+    )
+}
+
+/// 若本地 Ollama 服务未启动，自动在后台静默拉起 `ollama serve` 并等待就绪
+pub async fn ensure_ollama_running(db: &crate::db::Database) -> Result<LocalVlmStatus> {
+    let saved_url = db.get_app_setting("ai_selection_base_url").ok().flatten();
+    let endpoint = ollama_origin_from_base_url(saved_url.as_deref());
+
+    if is_ollama_endpoint_alive(&endpoint).await {
+        return probe_local_vlm_status(db).await;
+    }
+
+    // 若另一个并发调用正在启动，等待最多 15s
+    if OLLAMA_STARTING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        for _ in 0..38 {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            if is_ollama_endpoint_alive(&endpoint).await {
+                return probe_local_vlm_status(db).await;
+            }
+            if !OLLAMA_STARTING.load(Ordering::SeqCst) {
+                break;
+            }
+        }
+        return probe_local_vlm_status(db).await;
+    }
+
+    struct StartingGuard;
+    impl Drop for StartingGuard {
+        fn drop(&mut self) {
+            OLLAMA_STARTING.store(false, Ordering::SeqCst);
+        }
+    }
+    let _starting_guard = StartingGuard;
+
+    let Some((bin_path, source)) = resolve_ollama_binary() else {
+        bail!("未检测到本地 Ollama 引擎，请点击「自动安装并启动」");
+    };
+
+    // 确认之前的子进程句柄已失效后再启动新实例
+    let should_spawn = {
+        let mut guard = managed_ollama_state()
+            .lock()
+            .map_err(|_| anyhow!("Ollama 进程锁异常"))?;
+        match guard.as_mut() {
+            Some((child, _)) => match child.try_wait() {
+                Ok(None) => false,
+                _ => {
+                    *guard = None;
+                    true
+                }
+            },
+            None => true,
+        }
+    };
+
+    if should_spawn {
+        let host_bind = ollama_host_from_origin(&endpoint);
+        let mut cmd = Command::new(&bin_path);
+        cmd.arg("serve")
+            .env("OLLAMA_HOST", &host_bind)
+            .env("OLLAMA_ORIGINS", "http://127.0.0.1:*,http://localhost:*")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        if let Some(parent) = bin_path.parent() {
+            cmd.current_dir(parent);
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            const DETACHED_PROCESS: u32 = 0x00000008;
+            cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
+        }
+
+        let child = cmd
+            .spawn()
+            .with_context(|| format!("后台启动 Ollama 失败: {}", bin_path.display()))?;
+
+        if let Ok(mut guard) = managed_ollama_state().lock() {
+            *guard = Some((child, source));
+        }
+    }
+
+    // 轮询 /api/tags 最多 15s (38 × 400ms)
+    for _ in 0..38 {
+        if is_ollama_endpoint_alive(&endpoint).await {
+            return probe_local_vlm_status(db).await;
+        }
+        if active_managed_source().is_none() {
+            if is_ollama_endpoint_alive(&endpoint).await {
+                return probe_local_vlm_status(db).await;
+            }
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+
+    bail!("Ollama 后台服务启动超时，请稍后点击「刷新」重试")
+}
+
+fn emit_ollama_install(
+    app: &AppHandle,
+    status: impl Into<String>,
+    completed: u64,
+    total: u64,
+    done: bool,
+    error: Option<String>,
+) {
+    let percent = if total > 0 {
+        ((completed as f64 / total as f64) * 100.0).clamp(0.0, 100.0) as f32
+    } else if done && error.is_none() {
+        100.0
+    } else {
+        0.0
+    };
+    let _ = app.emit(
+        "ollama-install-progress",
+        OllamaInstallProgress {
+            status: status.into(),
+            completed,
+            total,
+            percent,
+            done,
+            error,
+        },
+    );
+}
+
+fn extract_ollama_archive(archive_path: &Path, target_dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(target_dir)
+        .with_context(|| format!("无法创建内置 Ollama 目录: {}", target_dir.display()))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+        let tar_status = Command::new("tar.exe")
+            .args([
+                "-xf",
+                &archive_path.to_string_lossy(),
+                "-C",
+                &target_dir.to_string_lossy(),
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+
+        if !matches!(tar_status, Ok(st) if st.success()) {
+            let ps_script = format!(
+                "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+                archive_path.to_string_lossy().replace('\'', "''"),
+                target_dir.to_string_lossy().replace('\'', "''"),
+            );
+            let ps_status = Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &ps_script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .context("无法调用 PowerShell 解压 Ollama 安装包")?;
+            if !ps_status.success() {
+                bail!("解压 Ollama 安装包失败 (PowerShell exit={ps_status})");
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let name = archive_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        let status = if name.ends_with(".tar.zst") {
+            Command::new("tar")
+                .args([
+                    "--zstd",
+                    "-xf",
+                    &archive_path.to_string_lossy(),
+                    "-C",
+                    &target_dir.to_string_lossy(),
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .context("调用 tar --zstd 解压失败，请确认系统已安装 zstd")?
+        } else {
+            Command::new("tar")
+                .args([
+                    "-xzf",
+                    &archive_path.to_string_lossy(),
+                    "-C",
+                    &target_dir.to_string_lossy(),
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .context("调用 tar -xzf 解压失败")?
+        };
+        if !status.success() {
+            bail!("解压 Ollama 压缩包失败 (exit={status})");
+        }
+        for cand in ollama_exe_candidates_in_dir(target_dir) {
+            if cand.is_file() {
+                if let Ok(meta) = std::fs::metadata(&cand) {
+                    let mut perms = meta.permissions();
+                    perms.set_mode(perms.mode() | 0o111);
+                    let _ = std::fs::set_permissions(&cand, perms);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// 一键免 UAC 下载官方 Ollama 便携包至应用托管目录，解压后立即静默后台启动
+pub async fn install_managed_ollama(
+    db: &crate::db::Database,
+    app: &AppHandle,
+) -> Result<LocalVlmStatus> {
+    let saved_url = db.get_app_setting("ai_selection_base_url").ok().flatten();
+    let endpoint = ollama_origin_from_base_url(saved_url.as_deref());
+
+    if is_ollama_endpoint_alive(&endpoint).await || resolve_ollama_binary().is_some() {
+        emit_ollama_install(app, "已检测到 Ollama，正在后台启动...", 1, 1, false, None);
+        let st = ensure_ollama_running(db).await?;
+        emit_ollama_install(app, "Ollama 已在后台运行", 1, 1, true, None);
+        return Ok(st);
+    }
+
+    if OLLAMA_INSTALLING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        bail!("内置 Ollama 正在安装中，请稍候");
+    }
+    struct InstallGuard;
+    impl Drop for InstallGuard {
+        fn drop(&mut self) {
+            OLLAMA_INSTALLING.store(false, Ordering::SeqCst);
+        }
+    }
+    let _guard = InstallGuard;
+
+    let managed_dir = managed_ollama_dir();
+    std::fs::create_dir_all(&managed_dir)
+        .with_context(|| format!("无法创建 Ollama 安装目录: {}", managed_dir.display()))?;
+
+    let candidates: Vec<(&str, &str)> = if cfg!(target_os = "windows") {
+        vec![(
+            "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip",
+            "ollama-windows-amd64.zip",
+        )]
+    } else {
+        vec![
+            (
+                "https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tar.zst",
+                "ollama-linux-amd64.tar.zst",
+            ),
+            (
+                "https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tgz",
+                "ollama-linux-amd64.tgz",
+            ),
+        ]
+    };
+
+    let policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("Too many redirects");
+        }
+        let url = attempt.url();
+        if url.scheme() != "https" {
+            return attempt.error("Blocked non-HTTPS redirect");
+        }
+        let host = attempt.url().host_str().unwrap_or("").to_string();
+        if !is_allowed_ollama_download_host(&host) {
+            return attempt.error(format!("Blocked untrusted redirect host: {host}"));
+        }
+        attempt.follow()
+    });
+
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(3600))
+        .redirect(policy)
+        .user_agent(concat!("PhotoSelectDesktop/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .context("无法初始化 Ollama 下载客户端")?;
+
+    emit_ollama_install(app, "正在连接官方 Ollama 下载源...", 0, 0, false, None);
+
+    let mut chosen_resp = None;
+    let mut archive_name = "";
+    let mut last_err = String::new();
+    for (url, fname) in &candidates {
+        match client.get(*url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                chosen_resp = Some(resp);
+                archive_name = *fname;
+                break;
+            }
+            Ok(resp) => {
+                last_err = format!("下载源返回 HTTP {} ({fname})", resp.status());
+            }
+            Err(e) => {
+                last_err = format!("连接下载源失败: {e}");
+            }
+        }
+    }
+
+    let Some(mut resp) = chosen_resp else {
+        let msg = if last_err.is_empty() {
+            "无法下载官方 Ollama 安装包，请检查网络后重试".to_string()
+        } else {
+            last_err
+        };
+        emit_ollama_install(app, &msg, 0, 0, true, Some(msg.clone()));
+        bail!("{msg}");
+    };
+
+    let total_bytes = resp.content_length().unwrap_or(0);
+    let archive_path = managed_dir.join(archive_name);
+
+    {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&archive_path)
+            .with_context(|| format!("无法创建临时安装包: {}", archive_path.display()))?;
+        let mut downloaded: u64 = 0;
+        let mut last_emit_mb: u64 = 0;
+
+        emit_ollama_install(
+            app,
+            "正在下载内置 Ollama 引擎...",
+            0,
+            total_bytes,
+            false,
+            None,
+        );
+
+        while let Some(chunk) = resp.chunk().await.map_err(|e| {
+            let msg = format!("下载 Ollama 中断: {e}");
+            emit_ollama_install(app, &msg, downloaded, total_bytes, true, Some(msg.clone()));
+            anyhow!("{msg}")
+        })? {
+            file.write_all(&chunk).context("写入 Ollama 安装包失败")?;
+            downloaded += chunk.len() as u64;
+            let cur_mb = downloaded / (2 * 1024 * 1024);
+            if cur_mb > last_emit_mb || (total_bytes > 0 && downloaded >= total_bytes) {
+                last_emit_mb = cur_mb;
+                let mb_done = downloaded as f64 / (1024.0 * 1024.0);
+                let label = if total_bytes > 0 {
+                    let mb_total = total_bytes as f64 / (1024.0 * 1024.0);
+                    format!("正在下载内置 Ollama ({mb_done:.0} / {mb_total:.0} MB)...")
+                } else {
+                    format!("正在下载内置 Ollama ({mb_done:.0} MB)...")
+                };
+                emit_ollama_install(app, label, downloaded, total_bytes, false, None);
+            }
+        }
+        file.flush().ok();
+    }
+
+    emit_ollama_install(
+        app,
+        "下载完成，正在免权限解压安装...",
+        total_bytes.max(1),
+        total_bytes.max(1),
+        false,
+        None,
+    );
+
+    let archive_clone = archive_path.clone();
+    let dir_clone = managed_dir.clone();
+    let extract_res =
+        tokio::task::spawn_blocking(move || extract_ollama_archive(&archive_clone, &dir_clone))
+            .await
+            .map_err(|e| anyhow!("解压任务异常: {e}"))?;
+
+    let _ = std::fs::remove_file(&archive_path);
+    if let Err(e) = extract_res {
+        let msg = format!("{e:#}");
+        emit_ollama_install(app, &msg, 0, 0, true, Some(msg.clone()));
+        return Err(e);
+    }
+
+    emit_ollama_install(
+        app,
+        "安装完成，正在后台静默启动 Ollama...",
+        1,
+        1,
+        false,
+        None,
+    );
+
+    match ensure_ollama_running(db).await {
+        Ok(status) => {
+            emit_ollama_install(app, "内置 Ollama 已就绪并在后台运行", 1, 1, true, None);
+            Ok(status)
+        }
+        Err(e) => {
+            let msg = format!("{e:#}");
+            emit_ollama_install(app, &msg, 0, 0, true, Some(msg.clone()));
+            Err(e)
+        }
+    }
+}
+
 pub async fn probe_local_vlm_status(db: &crate::db::Database) -> Result<LocalVlmStatus> {
     let saved_url = db.get_app_setting("ai_selection_base_url").ok().flatten();
     let endpoint = ollama_origin_from_base_url(saved_url.as_deref());
-    let ollama_binary_found = detect_ollama_binary();
+    let resolved = resolve_ollama_binary();
+    let ollama_binary_found = resolved.is_some();
+    let ollama_path = resolved.as_ref().map(|(p, _)| p.to_string_lossy().to_string());
+    let binary_source = resolved.as_ref().map(|(_, s)| *s).unwrap_or("none");
+    let ollama_managed_dir = managed_ollama_dir().to_string_lossy().to_string();
     let detected_vram_mb = detect_gpu_vram_mb();
     let recommended_vram_profile = runtime_params_for_profile("auto", detected_vram_mb)
         .profile
@@ -539,9 +1123,13 @@ pub async fn probe_local_vlm_status(db: &crate::db::Database) -> Result<LocalVlm
                     preset.specialized_installed = true;
                 }
             }
+            let running_source = active_managed_source().unwrap_or("running_external");
             Ok(LocalVlmStatus {
                 ollama_running: true,
                 ollama_binary_found,
+                ollama_source: running_source.to_string(),
+                ollama_path,
+                ollama_managed_dir,
                 endpoint,
                 detected_vram_mb,
                 recommended_vram_profile,
@@ -553,6 +1141,9 @@ pub async fn probe_local_vlm_status(db: &crate::db::Database) -> Result<LocalVlm
         Ok(resp) => Ok(LocalVlmStatus {
             ollama_running: false,
             ollama_binary_found,
+            ollama_source: binary_source.to_string(),
+            ollama_path,
+            ollama_managed_dir,
             endpoint,
             detected_vram_mb,
             recommended_vram_profile,
@@ -563,6 +1154,9 @@ pub async fn probe_local_vlm_status(db: &crate::db::Database) -> Result<LocalVlm
         Err(_) => Ok(LocalVlmStatus {
             ollama_running: false,
             ollama_binary_found,
+            ollama_source: binary_source.to_string(),
+            ollama_path,
+            ollama_managed_dir,
             endpoint,
             detected_vram_mb,
             recommended_vram_profile,
@@ -584,6 +1178,22 @@ pub async fn pull_enhanced_model(
     };
     let saved_url = db.get_app_setting("ai_selection_base_url").ok().flatten();
     let endpoint = ollama_origin_from_base_url(saved_url.as_deref());
+
+    if !is_ollama_endpoint_alive(&endpoint).await {
+        let _ = app.emit(
+            "enhanced-model-progress",
+            EnhancedModelProgress {
+                model: preset.id.clone(),
+                status: "正在后台静默启动 Ollama...".to_string(),
+                completed: 0,
+                total: 0,
+                percent: 0.0,
+                done: false,
+                error: None,
+            },
+        );
+        ensure_ollama_running(db).await?;
+    }
 
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(10))
@@ -703,6 +1313,9 @@ pub async fn create_specialized_vlm_profile(
     };
     let saved_url = db.get_app_setting("ai_selection_base_url").ok().flatten();
     let endpoint = ollama_origin_from_base_url(saved_url.as_deref());
+    if !is_ollama_endpoint_alive(&endpoint).await {
+        ensure_ollama_running(db).await?;
+    }
     let saved_vram = db
         .get_app_setting("ai_vram_profile")
         .ok()
@@ -754,6 +1367,9 @@ pub async fn delete_enhanced_model(db: &crate::db::Database, model_tag: &str) ->
     }
     let saved_url = db.get_app_setting("ai_selection_base_url").ok().flatten();
     let endpoint = ollama_origin_from_base_url(saved_url.as_deref());
+    if !is_ollama_endpoint_alive(&endpoint).await {
+        ensure_ollama_running(db).await?;
+    }
 
     let client = Client::builder()
         .timeout(Duration::from_secs(30))
@@ -779,6 +1395,9 @@ pub async fn test_connection(db: &crate::db::Database) -> Result<String> {
     let settings = load_settings(db)?;
     if settings.base_url.is_empty() || settings.model.is_empty() {
         bail!("Set the Base URL and model first");
+    }
+    if is_ollama_url(&settings.base_url) {
+        ensure_ollama_running(db).await?;
     }
     let key_opt = optional_api_key(&settings.base_url)?;
     let client = http_client()?;
@@ -999,6 +1618,9 @@ pub async fn rank_photos(
     }
     if settings.base_url.is_empty() || settings.model.is_empty() {
         bail!("Set the Base URL and model first");
+    }
+    if is_ollama_url(&settings.base_url) {
+        ensure_ollama_running(db).await?;
     }
     let key_opt = optional_api_key(&settings.base_url)?;
     let client = http_client()?;
@@ -1521,5 +2143,25 @@ mod tests {
         assert!(results[0].reasons.iter().any(|x| x.contains("防误选")));
         assert!(results[1].score <= 55);
         assert_eq!(results[1].recommendation, "reject");
+    }
+
+    #[test]
+    fn managed_ollama_helpers_and_host_allowlist_work() {
+        let dir = managed_ollama_dir();
+        assert!(!dir.as_os_str().is_empty());
+        assert_eq!(
+            ollama_host_from_origin("http://127.0.0.1:11434"),
+            "127.0.0.1:11434"
+        );
+        assert_eq!(
+            ollama_host_from_origin("http://localhost:11434"),
+            "localhost:11434"
+        );
+        assert!(is_allowed_ollama_download_host("github.com"));
+        assert!(is_allowed_ollama_download_host(
+            "objects.githubusercontent.com"
+        ));
+        assert!(is_allowed_ollama_download_host("ollama.com"));
+        assert!(!is_allowed_ollama_download_host("evil.example.com"));
     }
 }

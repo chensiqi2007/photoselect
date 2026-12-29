@@ -93,6 +93,25 @@ async fn probe_local_vlm_status(
 }
 
 #[tauri::command]
+async fn ensure_ollama_running(
+    state: State<'_, AppState>,
+) -> Result<ai_selection::LocalVlmStatus, String> {
+    ai_selection::ensure_ollama_running(&state.db)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn install_managed_ollama(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ai_selection::LocalVlmStatus, String> {
+    ai_selection::install_managed_ollama(&state.db, &app)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
 async fn pull_enhanced_model(
     model_tag: String,
     app: AppHandle,
@@ -893,6 +912,8 @@ pub fn run() {
             create_specialized_vlm_profile,
             set_eye_model_tier,
             probe_local_vlm_status,
+            ensure_ollama_running,
+            install_managed_ollama,
             pull_enhanced_model,
             delete_enhanced_model,
             test_ai_connection,
@@ -912,6 +933,11 @@ pub fn run() {
             delete_network_device,
             connect_network_device,
         ])
-        .run(tauri::generate_context!())
-        .expect("PhotoSelect Desktop 运行时启动异常");
+        .build(tauri::generate_context!())
+        .expect("PhotoSelect Desktop 运行时启动异常")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                ai_selection::stop_managed_ollama();
+            }
+        });
 }

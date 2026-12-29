@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - **双模型 AI 选片架构（内置极速小模型 + 可选增强模型）**：
   - 保留内置轻量人眼模型（`fast` 档位）实现零等待离线打分；支持在设置中按需启用 Pro 增强档位（`enhanced`）。
-  - 集成 **Ollama 本地多模态视觉大模型（VLM）** 预设管理：`qwen3-vl:2b`（4GB 显卡首选）、`qwen2.5vl:3b`、`qwen3-vl:4b`、`gemma3:4b`，自动检测显卡显存并支持 `auto` / `low_4gb` / `balanced_6gb` / `high_12gb` 显存档位。
+  - 集成 **内置托管 Ollama 本地多模态视觉大模型（VLM）** 预设管理：`qwen3-vl:2b`（4GB 显卡首选）、`qwen2.5vl:3b`、`qwen3-vl:4b`、`gemma3:4b`，自动检测显卡显存并支持 `auto` / `low_4gb` / `balanced_6gb` / `high_12gb` 显存档位；支持免 UAC 一键自动安装官方 Ollama 便携版至应用托管目录、静默后台启动（`ollama serve` 无黑窗），退出应用时仅清理自启进程（不影响用户预装的外部 Ollama）。
   - 支持免 API Key 直连本地 `127.0.0.1:11434` / `localhost` 推理服务，并通过原生 `/api/chat` + JSON Schema 强制结构化输出、自动剥离 `<think>` 标签与批量失败单图重试。
   - 新增本地 **一键派生选片专精模型（`/api/create`）** 与首次更新提示弹窗（`WhatsNewModal.vue`）。
 - **增强型视觉与自动选片引擎（商业闭源发行版内置）**：
